@@ -23,6 +23,7 @@ func _ready() -> void:
 	button.button_up.connect(button_up)
 	
 	audio_player = AudioStreamPlayer.new()
+	audio_player.bus = "Sounds"
 	audio_player.volume_db = -15
 	add_child(audio_player)
 
