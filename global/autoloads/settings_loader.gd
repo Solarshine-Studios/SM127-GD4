@@ -67,6 +67,7 @@ func change_setting(key: String, new_value: Variant) -> void:
 			LastInputDevice.do_rumble = new_value
 		
 		"window_mode":
+			if Engine.is_embedded_in_editor(): return
 			match new_value:
 				0:
 					get_window().mode = Window.MODE_WINDOWED
