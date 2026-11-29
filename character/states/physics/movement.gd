@@ -5,8 +5,10 @@ extends PhysicsState
 @export var top_speed: float = 216.0
 ## how much speed you lose every tick when above top speed
 @export var overshoot_speed: float = 3.5
-## whether the values for turning around are different
-@export var separate_turning: bool = false
+## whether turning around can use skid movement values
+@export var allow_skidding: bool = false
+## how fast you need to be moving to initate a skid 
+@export var skid_threshold: float = 160.0
 
 @export_group("Curves")
 ## the amount of time it takes to reach top speed
@@ -15,9 +17,9 @@ extends PhysicsState
 ## the amount of time it takes to come to a full stop
 @export var friction_time: float
 @export_exp_easing var friction_curve: float = 1.0
-## the amount of time it takes to change direction
-@export var turn_time: float
-@export_exp_easing var turn_curve: float = 1.0
+## the amount of time it takes to change direction via skidding
+@export var skid_time: float
+@export_exp_easing var skid_curve: float = 1.0
 
 @export_group("Misc")
 @export var set_facing: bool = true
@@ -28,11 +30,13 @@ func get_friction_time(_current_speed: float) -> float:
 
 ## Turning stuff
 var is_turning: bool = false
+var is_skidding: bool = false
 var turn_start_vel: float = 0.0
 var turn_dir: int = 0
 
 func _reset_turn_override() -> void:
 	is_turning = false
+	is_skidding = false
 	turn_start_vel = 0.0
 	turn_dir = 0
 
@@ -44,24 +48,28 @@ func do_movement(delta: float, move_dir: int) -> void:
 	if is_turning and move_dir != turn_dir:
 		turn_start_vel = character.velocity.x
 		turn_dir = move_dir
+		if relative_vel < -skid_threshold:
+			is_skidding = true
 	
 	if not is_turning and relative_vel < 0.0:
 		is_turning = true
 		turn_start_vel = character.velocity.x
 		turn_dir = move_dir
+		if relative_vel < -skid_threshold:
+			is_skidding = true
 	
 	var step: float
 	
 	# changing direction
 	if is_turning:
-		if separate_turning:
+		if allow_skidding and is_skidding:
 			step = CurveHelper.step_from_velocity(
 				delta,
 				character.velocity.x,
 				turn_start_vel,
 				target_vel,
-				turn_time,
-				turn_curve,
+				skid_time,
+				skid_curve,
 				top_speed
 			)
 		else:
