@@ -122,19 +122,19 @@ func update_states(delta: float, type: String, container: Node) -> void:
 
 ### Collision queries
 func is_grounded() -> bool:
-	return collider.floor_info["is_colliding"]
+	return collider.floor_info.is_colliding
 
 func is_ceiling() -> bool:
-	return collider.ceiling_info["is_colliding"]
+	return collider.ceiling_info.is_colliding
 
 func is_walled() -> bool:
 	return is_walled_left() or is_walled_right()
 
 func is_walled_left() -> bool:
-	return collider.left_info["is_colliding"]
+	return collider.left_info.is_colliding
 
 func is_walled_right() -> bool:
-	return collider.right_info["is_colliding"]
+	return collider.right_info.is_colliding
 
 ### Physics
 func get_gravity_sum() -> float:

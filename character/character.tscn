@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://bqek84y4jnf6e" path="res://character/components/collider.gd" id="3"]
 [ext_resource type="Script" uid="uid://c47fuj1mbh16p" path="res://character/states/physics/air.gd" id="4"]
 [ext_resource type="Script" uid="uid://cg5ryvddrq36e" path="res://character/states/physics/ground.gd" id="5"]
+[ext_resource type="Script" uid="uid://bwtbpt0r8eidt" path="res://character/components/terrain_extruder.gd" id="5_8brn5"]
 [ext_resource type="Script" uid="uid://4d5xs4xdph30" path="res://character/states/action/jump.gd" id="6"]
 [ext_resource type="Script" uid="uid://c8oe8jn5dwvr1" path="res://helpers/misc/property_watcher.gd" id="7"]
 [ext_resource type="Script" uid="uid://bgntes0f2dumm" path="res://character/states/action/triple_jump.gd" id="8"]
@@ -28,8 +29,14 @@ script = ExtResource("11")
 
 [node name="Collider" type="Node2D" parent="Components" unique_id=1841741792]
 unique_name_in_owner = true
+position = Vector2(0, -13)
 script = ExtResource("3")
 draw_debug = true
+collision_radius = Vector2(6, 13)
+
+[node name="TerrainExtruder" type="Node2D" parent="Components/Collider" unique_id=1607609496]
+unique_name_in_owner = true
+script = ExtResource("5_8brn5")
 
 [node name="PhysicsStates" type="Node" parent="." unique_id=612454018]
 unique_name_in_owner = true

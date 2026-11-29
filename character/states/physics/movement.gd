@@ -8,7 +8,7 @@ extends PhysicsState
 ## whether turning around can use skid movement values
 @export var allow_skidding: bool = false
 ## how fast you need to be moving to initate a skid 
-@export var skid_threshold: float = 160.0
+@export var skid_threshold: float = 96.0
 
 @export_group("Curves")
 ## the amount of time it takes to reach top speed
@@ -125,7 +125,7 @@ func do_friction(delta: float) -> void:
 	character.velocity.x = move_toward(character.velocity.x, 0.0, step)
 
 ### Main logic
-func _on_enter() -> void: pass
+func _on_enter() -> void: _reset_turn_override()
 func _on_exit() -> void: _reset_turn_override()
 func _update(_delta: float) -> void: pass
 func _general_update(_delta: float) -> void: pass

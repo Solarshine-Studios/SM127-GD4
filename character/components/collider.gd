@@ -13,11 +13,16 @@ const MAX_RAY_STEPS: float = 8
 const RAY_STEP_EPSILON: float = 0.005
 const ONE_WAY_OPPOSE_THRESHOLD: float = -0.15
 
+class CollisionInfo:
+	var is_colliding: bool
+	var normal: Vector2
+	var hit_pos: Vector2
+
 ## cached after every update
-var ceiling_info: Dictionary = {"is_colliding": false}
-var floor_info: Dictionary = {"is_colliding": false}
-var left_info: Dictionary = {"is_colliding": false}
-var right_info: Dictionary = {"is_colliding": false}
+var ceiling_info := CollisionInfo.new()
+var floor_info := CollisionInfo.new()
+var left_info := CollisionInfo.new()
+var right_info := CollisionInfo.new()
 var working_position: Vector2
 var last_position: Vector2
 
@@ -28,16 +33,21 @@ var ground_tangent: Vector2 = Vector2.RIGHT
 
 @export var draw_debug: bool
 @onready var character: Character = owner
+@onready var terrain_extruder: TerrainExtruder = get_node("TerrainExtruder")
+@onready var offset: Vector2 = position
+@export var collision_radius: Vector2
 
 ## TODO:
+## - fix the weird ground clipping on that one way with collision that goes slightly into the floor
+## - fix that one weird gap in the edge near the left of the level
+## - fix that thing where you can pass through sideways one-ways when just your center is past its edge
 ## - fix the thing where mario loses speed when landing on a slope pointing in the direction he's moving
 ## - fix the thing where mario can walk up a really steep slope that doesn't even play the walk animation
-## - add the main minkowski sum thing to make mario not an ant
 
 ## Initialize
 func _ready() -> void:
 	if character != null:
-		last_position = character.global_position
+		last_position = global_position
 		working_position = last_position
 
 ## Main loop
@@ -50,8 +60,8 @@ func _update(delta: float) -> void:
 		clear_floor_info()
 
 	working_position = last_position
-	var space_state: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
-
+	terrain_extruder.rebuild_for_point(working_position, collision_radius, character.collision_mask)
+	
 	var motion: Vector2 = character.velocity * delta
 	if should_detach_from_ground():
 		detach_from_ground()
@@ -60,20 +70,20 @@ func _update(delta: float) -> void:
 	# so, groundedness is actually tracked separately from ray hits
 	if motion.is_zero_approx():
 		if is_grounded:
-			floor_info["is_colliding"] = true
+			floor_info.is_colliding = true
 	else:
 		if is_grounded:
-			motion = _follow_ground(delta, motion, space_state)
+			motion = _follow_ground(delta, motion)
 		if not motion.is_zero_approx():
-			step_recursive(motion, space_state, 0)
-
-	character.global_position = working_position
-	last_position = character.global_position
+			step_recursive(motion, 0)
+	
+	character.global_position = working_position - offset
+	last_position = global_position
 
 	if draw_debug:
 		queue_redraw()
 
-func step_recursive(motion: Vector2, space_state: PhysicsDirectSpaceState2D, depth: int) -> void:
+func step_recursive(motion: Vector2, depth: int) -> void:
 	if depth >= MAX_SLIDE_COUNT or motion.is_zero_approx():
 		return
 
@@ -81,7 +91,6 @@ func step_recursive(motion: Vector2, space_state: PhysicsDirectSpaceState2D, dep
 	var global_cast_to: Vector2 = working_position + motion
 
 	var hit_result: Dictionary = ray_check(
-		space_state,
 		global_point,
 		global_cast_to
 	)
@@ -109,11 +118,10 @@ func step_recursive(motion: Vector2, space_state: PhysicsDirectSpaceState2D, dep
 		var into_surface: float = remaining_motion.dot(-normal)
 		if into_surface > 0.0:
 			remaining_motion += normal * into_surface
-		step_recursive(remaining_motion, space_state, depth + 1)
+		step_recursive(remaining_motion, depth + 1)
 
 ## Backface exclusion and one ways
 func ray_check(
-	space_state: PhysicsDirectSpaceState2D,
 	from_pos: Vector2,
 	to_pos: Vector2,
 	max_dot: float = FACING_DOT_TOLERANCE
@@ -125,31 +133,19 @@ func ray_check(
 	var total_length: float = move_vector.length()
 	var ray_dir: Vector2 = move_vector / total_length
 	var traveled: float = 0.0
-
-	var base_exclude: Array[RID] = []
-	if character != null:
-		base_exclude.append(character.get_rid())
-
+	
 	for _i in range(MAX_RAY_STEPS):
 		var current_from: Vector2 = from_pos + ray_dir * traveled
-		var query := PhysicsRayQueryParameters2D.create(current_from, to_pos)
-		query.exclude = base_exclude
-		query.collision_mask = character.collision_mask
-
-		var hit: Dictionary = space_state.intersect_ray(query)
+		var hit: Dictionary = terrain_extruder.intersect_ray(current_from, to_pos, ray_dir, max_dot)
 		if hit.is_empty():
 			return {}
 
 		var hit_normal: Vector2 = (hit.normal as Vector2).normalized()
-		var facing_ok: bool = ray_dir.dot(hit_normal) <= max_dot
-		var one_way_ok: bool = check_one_way_hit(hit, ray_dir)
-
-		if facing_ok and one_way_ok:
+		if ray_dir.dot(hit_normal) <= max_dot:
 			return hit
 
 		var hit_pos: Vector2 = hit.position
-		var hit_dist: float = from_pos.distance_to(hit_pos)
-		traveled = hit_dist + RAY_STEP_EPSILON
+		traveled = from_pos.distance_to(hit_pos) + RAY_STEP_EPSILON
 		if traveled >= total_length:
 			return {}
 
@@ -183,9 +179,9 @@ func check_one_way_hit(hit: Dictionary, ray_dir: Vector2) -> bool:
 ## Transition to airborne mode
 func detach_from_ground() -> void:
 	is_grounded = false
-	floor_info["is_colliding"] = false
-	floor_info.erase("normal")
-	floor_info.erase("position")
+	floor_info.is_colliding = false
+	floor_info.normal = Vector2.ZERO
+	floor_info.hit_pos = Vector2.ZERO
 
 func should_detach_from_ground() -> bool:
 	if not is_grounded:
@@ -195,13 +191,11 @@ func should_detach_from_ground() -> bool:
 	return false
 
 ## Ground following
-func _find_adjacent_ground(from_pos: Vector2, space_state: PhysicsDirectSpaceState2D) -> Dictionary:
-	var query := PhysicsRayQueryParameters2D.create(from_pos, from_pos - (ground_normal * SNAP_LENGTH))
-	query.exclude = [character]
-	query.collision_mask = character.collision_mask
-	return space_state.intersect_ray(query)
+func _find_adjacent_ground(from_pos: Vector2) -> Dictionary:
+	var to_pos: Vector2 = from_pos - (ground_normal * SNAP_LENGTH)
+	return ray_check(from_pos, to_pos)
 
-func _follow_ground(delta: float, motion: Vector2, space_state: PhysicsDirectSpaceState2D) -> Vector2:
+func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 	# don't want to lose speed on slope movement
 	var follow_velocity: float = motion.dot(ground_tangent)
 	if is_zero_approx(follow_velocity):
@@ -215,16 +209,15 @@ func _follow_ground(delta: float, motion: Vector2, space_state: PhysicsDirectSpa
 		if is_zero_approx(remaining_dist):
 			working_position = current_pos
 			character.velocity = ground_tangent * (follow_velocity / delta)
-			floor_info["is_colliding"] = true
-			floor_info["normal"] = ground_normal
-			floor_info["position"] = working_position
+			floor_info.is_colliding = true
+			floor_info.normal = ground_normal
+			floor_info.hit_pos = working_position
 			return Vector2.ZERO
 
 		var step_vector: Vector2 = ground_tangent * (remaining_dist * direction)
 		var next_pos: Vector2 = current_pos + step_vector
 
 		var hit: Dictionary = ray_check(
-			space_state,
 			current_pos,
 			next_pos
 		)
@@ -246,7 +239,7 @@ func _follow_ground(delta: float, motion: Vector2, space_state: PhysicsDirectSpa
 				character.velocity = character.velocity.slide(hit_normal)
 				return (next_pos - hit_pos).slide(hit_normal)
 		
-		var snap_ray: Dictionary = _find_adjacent_ground(next_pos, space_state)
+		var snap_ray: Dictionary = _find_adjacent_ground(next_pos)
 		if not snap_ray.is_empty():
 			# found the next polyline, we oughta follow it
 			var snap_normal: Vector2 = (snap_ray.normal as Vector2).normalized()
@@ -269,13 +262,14 @@ func set_floor_contact(normal: Vector2, hit_pos: Vector2) -> void:
 	is_grounded = true
 	ground_normal = normal
 	ground_tangent = Vector2(normal.y, -normal.x).normalized()
-	floor_info["is_colliding"] = true
-	floor_info["normal"] = normal
-	floor_info["position"] = hit_pos
+	floor_info.is_colliding = true
+	floor_info.normal = normal
+	floor_info.hit_pos = hit_pos
 
 func clear_floor_info() -> void:
-	floor_info.clear()
-	floor_info["is_colliding"] = false
+	floor_info.is_colliding = false
+	floor_info.normal = Vector2.ZERO
+	floor_info.hit_pos = Vector2.ZERO
 
 func record_ray_contact(normal: Vector2, hit_pos: Vector2) -> void:
 	if normal.is_zero_approx():
@@ -287,31 +281,30 @@ func record_ray_contact(normal: Vector2, hit_pos: Vector2) -> void:
 		set_floor_contact(normalized, hit_pos)
 
 	elif normalized.dot(Vector2.DOWN) >= AXIS_THRESHOLD:
-		ceiling_info["is_colliding"] = true
-		ceiling_info["normal"] = normalized
-		ceiling_info["position"] = hit_pos
+		ceiling_info.is_colliding = true
+		ceiling_info.normal = normalized
+		ceiling_info.hit_pos = hit_pos
 
 	elif normalized.dot(Vector2.RIGHT) >= AXIS_THRESHOLD:
-		left_info["is_colliding"] = true
-		left_info["normal"] = normalized
-		left_info["position"] = hit_pos
+		left_info.is_colliding = true
+		left_info.normal = normalized
+		left_info.hit_pos = hit_pos
 
 	elif normalized.dot(Vector2.LEFT) >= AXIS_THRESHOLD:
-		right_info["is_colliding"] = true
-		right_info["normal"] = normalized
-		right_info["position"] = hit_pos
+		right_info.is_colliding = true
+		right_info.normal = normalized
+		right_info.hit_pos = hit_pos
 
 func clear_misc_contact_info() -> void:
-	ceiling_info.clear()
-	left_info.clear()
-	right_info.clear()
-
-	ceiling_info["is_colliding"] = false
-	left_info["is_colliding"] = false
-	right_info["is_colliding"] = false
+	var to_clear: Array[CollisionInfo] = [ceiling_info, left_info, right_info]
+	for contact_info: CollisionInfo in to_clear:
+		contact_info.is_colliding = false
+		contact_info.normal = Vector2.ZERO
+		contact_info.hit_pos = Vector2.ZERO
 
 ## Debug visuals
 func _draw() -> void:
 	if not draw_debug:
 		return
-	draw_circle(Vector2.ZERO, 4, Color.BLUE)
+	draw_circle(Vector2.ZERO, 4, Color.CYAN)
+	draw_rect(Rect2(-collision_radius, collision_radius * 2), Color.RED, false, 2.0)
