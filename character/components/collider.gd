@@ -43,6 +43,10 @@ var ground_tangent: Vector2 = Vector2.RIGHT
 ## - fix that thing where you can pass through sideways one-ways when just your center is past its edge
 ## - fix the thing where mario loses speed when landing on a slope pointing in the direction he's moving
 ## - fix the thing where mario can walk up a really steep slope that doesn't even play the walk animation
+## - add some grace teleports so that:
+## -- mario can land on something even if his feet are slightly below the top of it
+## -- mario can be slid past a ceiling when jumping even if one of his corners gets caught on it
+## -- mario can be slid under a ceiling when moving even if his head is slightly caught on it 
 
 ## Initialize
 func _ready() -> void:
