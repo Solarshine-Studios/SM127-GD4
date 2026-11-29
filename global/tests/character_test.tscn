@@ -49,14 +49,20 @@ polygon = PackedVector2Array(-590, 108, -435, 186, -407, 116, -349, 128, -371, 2
 [node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D" unique_id=1288253803]
 position = Vector2(-408, 49)
 shape = SubResource("SegmentShape2D_teedc")
+one_way_collision = true
+one_way_collision_direction = Vector2(-0.19044922, 0.981697)
 
 [node name="CollisionShape2D2" type="CollisionShape2D" parent="StaticBody2D" unique_id=1615951882]
 position = Vector2(-482, 113)
 shape = SubResource("SegmentShape2D_37kl0")
+one_way_collision = true
+one_way_collision_direction = Vector2(-1, 0)
 
 [node name="CollisionShape2D3" type="CollisionShape2D" parent="StaticBody2D" unique_id=496000996]
 position = Vector2(-146, 257)
 shape = SubResource("SegmentShape2D_37kl0")
+one_way_collision = true
+one_way_collision_direction = Vector2(1, 0)
 
 [node name="CollisionPolygon2D2" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=1222443996]
 polygon = PackedVector2Array(736, 128, 832, 128, 832, 112, 864, 112, 864, 128, 928, 128, 928, 96, 960, 96, 960, 128, 1024, 128, 1024, 80, 1056, 80, 1056, 128, 1120, 128, 1120, 64, 1152, 64, 1152, 128, 1216, 128, 1216, 48, 1248, 48, 1248, 128, 1312, 128, 1312, 32, 1344, 32, 1344, 128, 1408, 128, 1408, 16, 1440, 16, 1440, 128, 1504, 128, 1504, 0, 1536, 0, 1536, 128, 1600, 128, 1600, 272, 800, 272)

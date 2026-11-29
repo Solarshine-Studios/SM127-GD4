@@ -7,6 +7,12 @@ const MAX_SLIDE_COUNT: int = 3
 const SKIN_OFFSET: float = 0.05
 const AXIS_THRESHOLD: float = cos(deg_to_rad(45.0))
 
+## constant values for backface exclusion and one way handling
+const FACING_DOT_TOLERANCE: float = 0.1
+const MAX_RAY_STEPS: float = 8
+const RAY_STEP_EPSILON: float = 0.005
+const ONE_WAY_OPPOSE_THRESHOLD: float = -0.15
+
 ## cached after every update
 var ceiling_info: Dictionary = {"is_colliding": false}
 var floor_info: Dictionary = {"is_colliding": false}
@@ -27,7 +33,6 @@ var ground_tangent: Vector2 = Vector2.RIGHT
 ## - fix the thing where mario loses speed when landing on a slope pointing in the direction he's moving
 ## - fix the thing where mario can walk up a really steep slope that doesn't even play the walk animation
 ## - add the main minkowski sum thing to make mario not an ant
-## - make one-ways actually one-way
 
 ## Initialize
 func _ready() -> void:
@@ -75,11 +80,11 @@ func step_recursive(motion: Vector2, space_state: PhysicsDirectSpaceState2D, dep
 	var global_point: Vector2 = working_position
 	var global_cast_to: Vector2 = working_position + motion
 
-	var query := PhysicsRayQueryParameters2D.create(global_point, global_cast_to)
-	query.exclude = [character]
-	query.collision_mask = character.collision_mask
-
-	var hit_result: Dictionary = space_state.intersect_ray(query)
+	var hit_result: Dictionary = ray_check(
+		space_state,
+		global_point,
+		global_cast_to
+	)
 	if hit_result.is_empty():
 		working_position = global_cast_to
 		return
@@ -88,7 +93,8 @@ func step_recursive(motion: Vector2, space_state: PhysicsDirectSpaceState2D, dep
 	var hit_pos: Vector2 = hit_result.position
 	record_ray_contact(normal, hit_pos)
 
-	working_position = hit_pos + (normal * SKIN_OFFSET)
+	var surface_pos: Vector2 = hit_pos + (normal * SKIN_OFFSET)
+	working_position = surface_pos
 
 	if normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
 		var keep_x: float = 0.0 if is_zero_approx(character.velocity.x) else character.velocity.x
@@ -99,7 +105,80 @@ func step_recursive(motion: Vector2, space_state: PhysicsDirectSpaceState2D, dep
 	character.velocity = character.velocity.slide(normal)
 
 	if not remaining_motion.is_zero_approx():
+		# fixes clipping due to float imprecision
+		var into_surface: float = remaining_motion.dot(-normal)
+		if into_surface > 0.0:
+			remaining_motion += normal * into_surface
 		step_recursive(remaining_motion, space_state, depth + 1)
+
+## Backface exclusion and one ways
+func ray_check(
+	space_state: PhysicsDirectSpaceState2D,
+	from_pos: Vector2,
+	to_pos: Vector2,
+	max_dot: float = FACING_DOT_TOLERANCE
+) -> Dictionary:
+	var move_vector: Vector2 = to_pos - from_pos
+	if move_vector.is_zero_approx():
+		return {}
+
+	var total_length: float = move_vector.length()
+	var ray_dir: Vector2 = move_vector / total_length
+	var traveled: float = 0.0
+
+	var base_exclude: Array[RID] = []
+	if character != null:
+		base_exclude.append(character.get_rid())
+
+	for _i in range(MAX_RAY_STEPS):
+		var current_from: Vector2 = from_pos + ray_dir * traveled
+		var query := PhysicsRayQueryParameters2D.create(current_from, to_pos)
+		query.exclude = base_exclude
+		query.collision_mask = character.collision_mask
+
+		var hit: Dictionary = space_state.intersect_ray(query)
+		if hit.is_empty():
+			return {}
+
+		var hit_normal: Vector2 = (hit.normal as Vector2).normalized()
+		var facing_ok: bool = ray_dir.dot(hit_normal) <= max_dot
+		var one_way_ok: bool = check_one_way_hit(hit, ray_dir)
+
+		if facing_ok and one_way_ok:
+			return hit
+
+		var hit_pos: Vector2 = hit.position
+		var hit_dist: float = from_pos.distance_to(hit_pos)
+		traveled = hit_dist + RAY_STEP_EPSILON
+		if traveled >= total_length:
+			return {}
+
+	return {}
+
+func check_one_way_hit(hit: Dictionary, ray_dir: Vector2) -> bool:
+	var collider: Object = hit.get("collider")
+	if not (collider is CollisionObject2D):
+		return true
+
+	var shape_idx: int = int(hit.get("shape", -1))
+	if shape_idx < 0:
+		return true
+
+	var collision_obj := collider as CollisionObject2D
+	var owner_id: int = collision_obj.shape_find_owner(shape_idx)
+	var shape_owner: Object = collision_obj.shape_owner_get_owner(owner_id)
+	if shape_owner == null or not (shape_owner is Node2D):
+		return true
+
+	if not shape_owner.get("one_way_collision"):
+		return true
+
+	var local_dir: Vector2 = shape_owner.get("one_way_collision_direction")
+	if local_dir == null or local_dir.is_zero_approx():
+		local_dir = Vector2.DOWN
+
+	var world_dir: Vector2 = (shape_owner as Node2D).global_transform.basis_xform(local_dir).normalized()
+	return ray_dir.dot(world_dir) >= ONE_WAY_OPPOSE_THRESHOLD
 
 ## Transition to airborne mode
 func detach_from_ground() -> void:
@@ -144,11 +223,11 @@ func _follow_ground(delta: float, motion: Vector2, space_state: PhysicsDirectSpa
 		var step_vector: Vector2 = ground_tangent * (remaining_dist * direction)
 		var next_pos: Vector2 = current_pos + step_vector
 
-		var query := PhysicsRayQueryParameters2D.create(current_pos, next_pos)
-		query.exclude = [character]
-		query.collision_mask = character.collision_mask
-
-		var hit: Dictionary = space_state.intersect_ray(query)
+		var hit: Dictionary = ray_check(
+			space_state,
+			current_pos,
+			next_pos
+		)
 		if not hit.is_empty():
 			var hit_normal: Vector2 = (hit.normal as Vector2).normalized()
 			var hit_pos: Vector2 = hit.position
