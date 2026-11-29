@@ -22,7 +22,6 @@ func _update(delta: float) -> void:
 	if move_dir != 0:
 		do_movement(delta, move_dir)
 	else:
-		_reset_turn_override()
 		do_friction(delta)
 	
 	## Animation

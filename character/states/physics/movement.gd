@@ -109,9 +109,10 @@ func do_movement(delta: float, move_dir: int) -> void:
 		character.facing_direction = move_dir
 
 func do_friction(delta: float) -> void:
-	_reset_turn_override()
-	
 	var current_speed: float = absf(character.velocity.x)
+	if is_zero_approx(current_speed):
+		_reset_turn_override()
+	
 	var step: float = CurveHelper.step_from_velocity(
 		delta,
 		character.velocity.x,
