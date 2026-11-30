@@ -8,7 +8,7 @@ extends Node2D
 
 const MAX_BRIDGE_DISTANCE: float = 0.05
 const CORNER_THRESHOLD_DEGREES: float = 75.0
-const SEAM_JOIN_TOLERANCE: float = 4.0
+const SEAM_JOIN_TOLERANCE: float = 1.0
 const MAX_JOINT_MULTIPLIER: float = 3.0
 
 class RawSegment:
@@ -56,11 +56,14 @@ func intersect_ray(from_pos: Vector2, to_pos: Vector2, ray_dir: Vector2, max_dot
 	var best_distance_squared: float = INF
 
 	for segment in extruded_segments:
+		var dot_val: float = ray_dir.dot(segment.normal)
 		if segment.one_way:
-			if ray_dir.dot(segment.normal) >= -0.0001:
+			if dot_val >= -0.0001:
 				continue
-		elif ray_dir.dot(segment.normal) > max_dot:
-			continue
+		else:
+			var allowed_dot: float = minf(1.0, max_dot + 0.25) if segment.is_corner else max_dot
+			if dot_val > allowed_dot:
+				continue
 
 		var hit: Variant = Geometry2D.segment_intersects_segment(from_pos, to_pos, segment.a, segment.b)
 		if hit is Vector2:
@@ -97,9 +100,9 @@ func _collect_nearby_segments(center: Vector2, max_distance: float, collision_ma
 			var one_way_info := _extract_one_way_info(collision_object, owner_id)
 			var xform: Transform2D = collision_object.global_transform * collision_object.shape_owner_get_transform(owner_id)
 
-			for shape_idx in range(collision_object.shape_owner_get_shape_count(owner_id)):
+			for shape_index in range(collision_object.shape_owner_get_shape_count(owner_id)):
 				_add_shape_segments(
-					collision_object.shape_owner_get_shape(owner_id, shape_idx),
+					collision_object.shape_owner_get_shape(owner_id, shape_index),
 					xform,
 					center,
 					max_distance_squared,
@@ -178,88 +181,159 @@ func _try_add_segment(
 ## now to build shapes with those added segments
 func _build_extruded_segments(raw: Array[RawSegment], actor_radius: Vector2) -> Array[ExtrudedSegment]:
 	var count: int = raw.size()
-	var shifted_a: Array[Vector2] = []
-	var shifted_b: Array[Vector2] = []
+	var base_a: Array[Vector2] = []
+	var base_b: Array[Vector2] = []
+	var raw_lengths: Array[float] = []
 	var normals: Array[Vector2] = []
 	var directions: Array[Vector2] = []
 
-	shifted_a.resize(count)
-	shifted_b.resize(count)
+	base_a.resize(count)
+	base_b.resize(count)
+	raw_lengths.resize(count)
 	normals.resize(count)
 	directions.resize(count)
 
 	for index: int in range(count):
 		var raw_segment: RawSegment = raw[index]
-		var direction: Vector2 = (raw_segment.b - raw_segment.a).normalized()
+		var delta: Vector2 = raw_segment.b - raw_segment.a
+		var segment_length: float = delta.length()
+		var direction: Vector2 = delta / segment_length
 		var normalized: Vector2 = Vector2(direction.y, -direction.x).normalized()
 		if raw_segment.flip_normal:
 			normalized = -normalized
-		var offset: Vector2 = normalized * _extrusion_distance_for_normal(normalized, actor_radius)
+		var offset: Vector2 = normalized * _projected_radius(normalized, actor_radius)
 
+		raw_lengths[index] = segment_length
 		directions[index] = direction
 		normals[index] = normalized
-		shifted_a[index] = raw_segment.a + offset
-		shifted_b[index] = raw_segment.b + offset
+		base_a[index] = raw_segment.a + offset
+		base_b[index] = raw_segment.b + offset
 
-	var out: Array[ExtrudedSegment] = []
+	var has_incoming_join: Array[bool] = []
+	var outgoing_join: Array[int] = []
+	has_incoming_join.resize(count)
+	outgoing_join.resize(count)
+	has_incoming_join.fill(false)
+	outgoing_join.fill(-1)
+
+	for index: int in range(count):
+		var join_idx: int = _find_matching_next_segment(raw, index)
+		outgoing_join[index] = join_idx
+		if join_idx != -1:
+			has_incoming_join[join_idx] = true
+
+	var final_a: Array[Vector2] = base_a.duplicate()
+	var final_b: Array[Vector2] = base_b.duplicate()
+	var is_corner_segment: Array[bool] = []
+	is_corner_segment.resize(count)
+	is_corner_segment.fill(false)
+
 	var max_joint: float = maxf(actor_radius.x, actor_radius.y) * MAX_JOINT_MULTIPLIER
 
 	for index: int in range(count):
 		var raw_segment: RawSegment = raw[index]
-		var extruded_segment := ExtrudedSegment.new()
-		extruded_segment.a = shifted_a[index]
-		extruded_segment.b = shifted_b[index]
-		extruded_segment.normal = normals[index]
-		extruded_segment.one_way = raw_segment.one_way
-		extruded_segment.source = raw_segment.source
+		var direction: Vector2 = directions[index]
+		var normal: Vector2 = normals[index]
+		var tangent_pad: float = _projected_radius(direction, actor_radius)
 
-		var join_index: int = _find_matching_next_segment(raw, index)
+		if not has_incoming_join[index]:
+			final_a[index] -= direction * tangent_pad
+		if outgoing_join[index] == -1:
+			final_b[index] += direction * tangent_pad
+
+		var join_index: int = outgoing_join[index]
 		if join_index != -1:
-			var angle_degrees: float = rad_to_deg(normals[index].angle_to(normals[join_index]))
-			var is_sharp_corner: bool = absf(angle_degrees) >= CORNER_THRESHOLD_DEGREES
+			var next_raw: RawSegment = raw[join_index]
+			var next_direction: Vector2 = directions[join_index]
+			var next_normal: Vector2 = normals[join_index]
+			var angle_degrees: float = rad_to_deg(normal.angle_to(next_normal))
+			var is_sharp: bool = absf(angle_degrees) >= CORNER_THRESHOLD_DEGREES
 
 			var intersection: Variant = Geometry2D.line_intersects_line(
-				shifted_a[index], directions[index],
-				shifted_a[join_index], directions[join_index]
+				base_a[index], direction,
+				base_a[join_index], next_direction
 			)
+
+			var valid_joint: bool = false
+			var joint_point: Vector2 = Vector2.ZERO
 			if intersection is Vector2:
 				var point: Vector2 = intersection
-				if point.distance_to(raw_segment.b) <= max_joint and point.distance_to(raw[join_index].a) <= max_joint:
-					extruded_segment.b = point
-					shifted_a[join_index] = point
-					if is_sharp_corner:
-						extruded_segment.is_corner = true
-			else:
-				if extruded_segment.b.distance_to(shifted_a[join_index]) > MAX_BRIDGE_DISTANCE:
-					var bridge := ExtrudedSegment.new()
-					bridge.a = extruded_segment.b
-					bridge.b = shifted_a[join_index]
-					bridge.normal = (normals[index] + normals[join_index]).normalized()
-					if bridge.normal.is_zero_approx():
-						bridge.normal = normals[index]
-					bridge.one_way = raw_segment.one_way
-					bridge.source = raw_segment.source
-					out.append(bridge)
+				var allow_distance: float = maxf(max_joint, maxf(raw_lengths[index], raw_lengths[join_index]) * 0.5)
+				if point.distance_to(raw_segment.b) <= allow_distance and point.distance_to(next_raw.a) <= allow_distance:
+					valid_joint = true
+					joint_point = point
 
-		out.append(extruded_segment)
+			if valid_joint:
+				var prev_end: Vector2 = final_b[index]
+				final_b[index] = joint_point
+				if not has_incoming_join[join_index] or final_a[join_index].is_equal_approx(base_a[join_index]):
+					final_a[join_index] = joint_point
+				else:
+					joint_point = final_a[join_index]
+					final_b[index] = joint_point
+
+				if is_sharp:
+					is_corner_segment[index] = true
+					is_corner_segment[join_index] = true
+					if prev_end.distance_to(joint_point) > MAX_BRIDGE_DISTANCE:
+						var cap := ExtrudedSegment.new()
+						cap.a = prev_end
+						cap.b = joint_point
+						cap.normal = (normal + next_normal).normalized()
+						if cap.normal.is_zero_approx():
+							cap.normal = normal
+						cap.is_corner = true
+						cap.one_way = raw_segment.one_way and next_raw.one_way
+						cap.source = raw_segment.source
+			else:
+				var mid_point: Vector2 = (final_b[index] + final_a[join_index]) * 0.5
+				final_b[index] = mid_point
+				final_a[join_index] = mid_point
+				if is_sharp:
+					is_corner_segment[index] = true
+					is_corner_segment[join_index] = true
+
+	var out: Array[ExtrudedSegment] = []
+	for index: int in range(count):
+		var raw_segment: RawSegment = raw[index]
+		var segment := ExtrudedSegment.new()
+		segment.a = final_a[index]
+		segment.b = final_b[index]
+		segment.normal = normals[index]
+		segment.is_corner = is_corner_segment[index]
+		segment.one_way = raw_segment.one_way
+		segment.source = raw_segment.source
+		out.append(segment)
 
 	return out
 
 ## right, we need to find stuff (minor details) 
 func _find_matching_next_segment(raw: Array[RawSegment], index: int) -> int:
-	var end_point: Vector2 = raw[index].b
-	var source: CollisionObject2D = raw[index].source
+	var segment: RawSegment = raw[index]
+	var end_point: Vector2 = segment.b
+	var source: CollisionObject2D = segment.source
+	var cur_dir: Vector2 = (segment.b - segment.a).normalized()
+
 	var best_index: int = -1
-	var best_distance: float = SEAM_JOIN_TOLERANCE
+	var best_score: float = INF
 
 	for raw_index in range(raw.size()):
 		if raw_index == index:
 			continue
-		if raw[raw_index].source != source:
+		var candidate: RawSegment = raw[raw_index]
+		if candidate.source != source:
 			continue
-		var distance: float = end_point.distance_to(raw[raw_index].a)
-		if distance <= best_distance:
-			best_distance = distance
+
+		var distance: float = end_point.distance_to(candidate.a)
+		if distance > SEAM_JOIN_TOLERANCE:
+			continue
+
+		var next_direction: Vector2 = (candidate.b - candidate.a).normalized()
+		var backtrack_penalty: float = maxf(0.0, -cur_dir.dot(next_direction)) * 2.0
+		var score: float = distance + backtrack_penalty
+
+		if score < best_score:
+			best_score = score
 			best_index = raw_index
 
 	return best_index
@@ -276,9 +350,9 @@ func _find_collision_objects(root: Node) -> Array[CollisionObject2D]:
 	return found
 
 ## ghelpers
-func _extrusion_distance_for_normal(normalized: Vector2, radius: Vector2) -> float:
-	var x_term: float = radius.x * normalized.x
-	var y_term: float = radius.y * normalized.y
+func _projected_radius(axis: Vector2, radius: Vector2) -> float:
+	var x_term: float = radius.x * axis.x
+	var y_term: float = radius.y * axis.y
 	return sqrt(x_term * x_term + y_term * y_term)
 
 func _signed_area_2d(points: PackedVector2Array) -> float:

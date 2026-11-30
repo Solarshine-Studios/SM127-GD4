@@ -41,8 +41,6 @@ var ground_tangent: Vector2 = Vector2.RIGHT
 
 ## TODO:
 ## - fix the weird ground clipping on that one way with collision that goes slightly into the floor
-## - fix that one weird gap in the edge near the left of the level
-## - fix that thing where you can pass through one-ways when just your center is past its edge
 ## - add some grace teleports so that:
 ## -- mario can land on something even if his feet are slightly below the top of it
 ## -- mario can be slid past a ceiling when jumping even if one of his corners gets caught on it
