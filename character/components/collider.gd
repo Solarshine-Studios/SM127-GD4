@@ -6,6 +6,8 @@ const SNAP_LENGTH: float = 6.0
 const MAX_SLIDE_COUNT: int = 3
 const SKIN_OFFSET: float = 0.05
 const AXIS_THRESHOLD: float = cos(deg_to_rad(45.0))
+## sliding up a sloped wall with vertical speed higher than this will airborne you 
+const SLIDE_DETACH_VEL: float = 0.2
 
 ## constant values for backface exclusion and one way handling
 const FACING_DOT_TOLERANCE: float = 0.1
@@ -41,7 +43,6 @@ var ground_tangent: Vector2 = Vector2.RIGHT
 ## - fix the weird ground clipping on that one way with collision that goes slightly into the floor
 ## - fix that one weird gap in the edge near the left of the level
 ## - fix that thing where you can pass through one-ways when just your center is past its edge
-## - fix the thing where mario can walk up a really steep slope (like 160 degrees)
 ## - add some grace teleports so that:
 ## -- mario can land on something even if his feet are slightly below the top of it
 ## -- mario can be slid past a ceiling when jumping even if one of his corners gets caught on it
@@ -208,7 +209,7 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 	var remaining_dist: float = abs(follow_velocity)
 	var current_pos: Vector2 = working_position
 
-	for _i in range(MAX_SLIDE_COUNT):
+	for slide_index: int in range(MAX_SLIDE_COUNT):
 		if is_zero_approx(remaining_dist):
 			# move the character along the slope, but preserve x speed
 			# this is done to keep it feeling snappy
@@ -245,7 +246,10 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 				record_ray_contact(hit_normal, hit_pos)
 				working_position = hit_pos + (hit_normal * SKIN_OFFSET)
 				character.velocity = character.velocity.slide(hit_normal)
-				return (next_pos - hit_pos).slide(hit_normal)
+				var leftover_velocity: Vector2 = (next_pos - hit_pos).slide(hit_normal)
+				if leftover_velocity.y < -SLIDE_DETACH_VEL:
+					detach_from_ground()
+				return leftover_velocity
 		
 		var snap_ray: Dictionary = _find_adjacent_ground(next_pos)
 		if not snap_ray.is_empty():
