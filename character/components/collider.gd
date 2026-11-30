@@ -40,9 +40,8 @@ var ground_tangent: Vector2 = Vector2.RIGHT
 ## TODO:
 ## - fix the weird ground clipping on that one way with collision that goes slightly into the floor
 ## - fix that one weird gap in the edge near the left of the level
-## - fix that thing where you can pass through sideways one-ways when just your center is past its edge
-## - fix the thing where mario loses speed when landing on a slope pointing in the direction he's moving
-## - fix the thing where mario can walk up a really steep slope that doesn't even play the walk animation
+## - fix that thing where you can pass through one-ways when just your center is past its edge
+## - fix the thing where mario can walk up a really steep slope (like 160 degrees)
 ## - add some grace teleports so that:
 ## -- mario can land on something even if his feet are slightly below the top of it
 ## -- mario can be slid past a ceiling when jumping even if one of his corners gets caught on it
@@ -110,7 +109,7 @@ func step_recursive(motion: Vector2, depth: int) -> void:
 	working_position = surface_pos
 
 	if normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
-		var keep_x: float = 0.0 if is_zero_approx(character.velocity.x) else character.velocity.x
+		var keep_x: float = character.velocity.x
 		character.velocity = Vector2(keep_x, 0.0)
 		return
 
@@ -211,8 +210,13 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 
 	for _i in range(MAX_SLIDE_COUNT):
 		if is_zero_approx(remaining_dist):
-			working_position = current_pos
+			# move the character along the slope, but preserve x speed
+			# this is done to keep it feeling snappy
+			var last_vel_x: float = character.velocity.x
 			character.velocity = ground_tangent * (follow_velocity / delta)
+			character.velocity.x = last_vel_x
+			
+			working_position = current_pos
 			floor_info.is_colliding = true
 			floor_info.normal = ground_normal
 			floor_info.hit_pos = working_position
