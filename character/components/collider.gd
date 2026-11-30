@@ -40,7 +40,7 @@ var ground_tangent: Vector2 = Vector2.RIGHT
 @export var collision_radius: Vector2
 
 ## TODO:
-## - fix the weird ground clipping on that one way with collision that goes slightly into the floor
+## - look into if there's a way to fix that flickering in a corner with a normal slope and a steep one
 ## - add some grace teleports so that:
 ## -- mario can land on something even if his feet are slightly below the top of it
 ## -- mario can be slid past a ceiling when jumping even if one of his corners gets caught on it
@@ -216,9 +216,7 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 			character.velocity.x = last_vel_x
 			
 			working_position = current_pos
-			floor_info.is_colliding = true
-			floor_info.normal = ground_normal
-			floor_info.hit_pos = working_position
+			set_floor_contact(ground_normal, working_position)
 			return Vector2.ZERO
 
 		var step_vector: Vector2 = ground_tangent * (remaining_dist * direction)
@@ -245,8 +243,18 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 				working_position = hit_pos + (hit_normal * SKIN_OFFSET)
 				character.velocity = character.velocity.slide(hit_normal)
 				var leftover_velocity: Vector2 = (next_pos - hit_pos).slide(hit_normal)
-				if leftover_velocity.y < -SLIDE_DETACH_VEL:
-					detach_from_ground()
+				
+				# check for ground again so we don't clip through the floor in corners
+				var ground_snap: Dictionary = _find_adjacent_ground(working_position)
+				if not ground_snap.is_empty():
+					var snap_normal: Vector2 = (ground_snap.normal as Vector2).normalized()
+					if snap_normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
+						var snap_pos: Vector2 = (ground_snap.position as Vector2) + (snap_normal * SKIN_OFFSET)
+						set_floor_contact(snap_normal, snap_pos)
+						working_position = snap_pos
+						return leftover_velocity.slide(snap_normal)
+
+				detach_from_ground()
 				return leftover_velocity
 		
 		var snap_ray: Dictionary = _find_adjacent_ground(next_pos)
