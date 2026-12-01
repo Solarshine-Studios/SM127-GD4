@@ -66,3 +66,6 @@ one_way_collision_direction = Vector2(1, 0)
 
 [node name="CollisionPolygon2D2" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=1222443996]
 polygon = PackedVector2Array(736, 128, 832, 128, 832, 112, 864, 112, 864, 128, 928, 128, 928, 96, 960, 96, 960, 128, 1024, 128, 1024, 80, 1056, 80, 1056, 128, 1120, 128, 1120, 64, 1152, 64, 1152, 128, 1216, 128, 1216, 48, 1248, 48, 1248, 128, 1312, 128, 1312, 32, 1344, 32, 1344, 128, 1408, 128, 1408, 16, 1440, 16, 1440, 128, 1504, 128, 1504, 0, 1536, 0, 1536, 128, 1600, 128, 1600, 272, 800, 272)
+
+[node name="CollisionPolygon2D3" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=957365239]
+polygon = PackedVector2Array(-136, -24, -48, -96, 40, -88, 88, -16, 88, 48, 40, 48, 40, 0, -40, 0, -40, 64, -72, 64, -72, 24, -104, 24, -104, 120, -136, 120)
