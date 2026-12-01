@@ -6,7 +6,6 @@ const SNAP_LENGTH: float = 6.0
 const MAX_SLIDE_COUNT: int = 3
 const SKIN_OFFSET: float = 0.05
 const AXIS_THRESHOLD: float = cos(deg_to_rad(45.0))
-const GRACE_NUDGE: float = 8.0
 
 ## constant values for backface exclusion and one way handling
 const FACING_DOT_TOLERANCE: float = 0.1
@@ -44,12 +43,12 @@ var ground_tangent: Vector2 = Vector2.RIGHT
 @onready var offset: Vector2 = position
 @export var collision_radius: Vector2
 @export var do_grace: bool = true
+@export var grace_nudge: float = 8.0
 
 ## TODO:
 ## - fix the thing where mario doesn't stop cleanly on walls and instead nudges into them
 ## - add some grace teleports so that:
 ## -- mario can be slid past a ceiling when jumping even if one of his corners gets caught on it
-## -- mario can be slid under a ceiling when moving even if his head is slightly caught on it 
 
 ## Initialize
 func _ready() -> void:
@@ -285,20 +284,48 @@ func _try_grace_nudge(from_pos: Vector2, motion: Vector2) -> GraceInfo:
 	if absf(motion.x) > absf(motion.y):
 		var probe_length: Vector2 = Vector2(signf(motion.x) * collision_radius.x, 0)
 		var wall_probe: Dictionary = ray_check(from_pos - probe_length, from_pos + probe_length)
+		## If we're colliding with the wall, continue
 		if not wall_probe.is_empty():
 			var wall_normal: Vector2 = (wall_probe.normal as Vector2).normalized()
 			if wall_normal.dot(Vector2.UP) < AXIS_THRESHOLD:
-				var clear_pos: Vector2 = from_pos + Vector2(0, -GRACE_NUDGE)
+				var clear_pos: Vector2 = from_pos + Vector2(0, -grace_nudge)
 				var clear_check: Dictionary = ray_check(clear_pos - probe_length, clear_pos + probe_length)
+				## If we wouldn't collide with the wall with grace length in account, continue
 				if clear_check.is_empty():
 					var floor_check: Dictionary = ray_check(clear_pos + probe_length, from_pos + probe_length)
+					## If there's a surface past that wall, continue
 					if not floor_check.is_empty():
 						var floor_normal: Vector2 = (floor_check.normal as Vector2).normalized()
+						## If it's a valid floor, teleport the player to it
 						if floor_normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
 							var grace_info := GraceInfo.new()
 							grace_info.pos = floor_check.position + (floor_check.normal * SKIN_OFFSET)
 							grace_info.normal = floor_check.normal
 							grace_info.kind = GraceKind.Floor
+							return grace_info
+	
+	## Ceiling grace
+	if absf(motion.x) > absf(motion.y) and character.velocity.y > -0.5:
+		var probe_length: Vector2 = Vector2(signf(motion.x) * collision_radius.x, 0)
+		var wall_probe: Dictionary = ray_check(from_pos - probe_length, from_pos + probe_length)
+		## If we're colliding with the wall, continue
+		if not wall_probe.is_empty():
+			var wall_normal: Vector2 = (wall_probe.normal as Vector2).normalized()
+			if wall_normal.dot(Vector2.UP) < AXIS_THRESHOLD:
+				var clear_pos: Vector2 = from_pos + Vector2(0, grace_nudge)
+				var clear_check: Dictionary = ray_check(clear_pos - probe_length, clear_pos + probe_length)
+				## If we wouldn't collide with the wall with grace length in account, continue
+				if clear_check.is_empty():
+					var ceiling_check: Dictionary = ray_check(clear_pos + probe_length, from_pos + probe_length)
+					## If there's a surface past that wall, continue
+					if not ceiling_check.is_empty():
+						var ceiling_normal: Vector2 = (ceiling_check.normal as Vector2).normalized()
+						## If it's a valid ceiling, teleport the player under it
+						if ceiling_normal.dot(Vector2.DOWN) >= AXIS_THRESHOLD:
+							var grace_info := GraceInfo.new()
+							grace_info.pos = ceiling_check.position + (ceiling_check.normal * SKIN_OFFSET)
+							grace_info.normal = ceiling_check.normal
+							grace_info.kind = GraceKind.Ceiling
 							return grace_info
 	
 	return null
