@@ -6,8 +6,6 @@ const SNAP_LENGTH: float = 6.0
 const MAX_SLIDE_COUNT: int = 3
 const SKIN_OFFSET: float = 0.05
 const AXIS_THRESHOLD: float = cos(deg_to_rad(45.0))
-## sliding up a sloped wall with vertical speed higher than this will airborne you 
-const SLIDE_DETACH_VEL: float = 0.2
 
 ## constant values for backface exclusion and one way handling
 const FACING_DOT_TOLERANCE: float = 0.1
@@ -40,7 +38,7 @@ var ground_tangent: Vector2 = Vector2.RIGHT
 @export var collision_radius: Vector2
 
 ## TODO:
-## - look into if there's a way to fix that flickering in a corner with a normal slope and a steep one
+## - fix the thing where mario doesn't stop cleanly on walls and instead nudges into them
 ## - add some grace teleports so that:
 ## -- mario can land on something even if his feet are slightly below the top of it
 ## -- mario can be slid past a ceiling when jumping even if one of his corners gets caught on it
@@ -239,23 +237,18 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 				continue
 			# can't be walked on, time to stop
 			else:
+				# this is not a situation where the player should ever move vertically
+				# so let's just stop them
 				record_ray_contact(hit_normal, hit_pos)
-				working_position = hit_pos + (hit_normal * SKIN_OFFSET)
-				character.velocity = character.velocity.slide(hit_normal)
-				var leftover_velocity: Vector2 = (next_pos - hit_pos).slide(hit_normal)
-				
-				# check for ground again so we don't clip through the floor in corners
-				var ground_snap: Dictionary = _find_adjacent_ground(working_position)
-				if not ground_snap.is_empty():
-					var snap_normal: Vector2 = (ground_snap.normal as Vector2).normalized()
-					if snap_normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
-						var snap_pos: Vector2 = (ground_snap.position as Vector2) + (snap_normal * SKIN_OFFSET)
-						set_floor_contact(snap_normal, snap_pos)
-						working_position = snap_pos
-						return leftover_velocity.slide(snap_normal)
-
-				detach_from_ground()
-				return leftover_velocity
+				if not signf(hit_normal.x) == signf(character.velocity.x):
+					if signf(hit_normal.x) < 0:
+						character.velocity.x = minf(character.velocity.x, 0.0)
+					else:
+						character.velocity.x = maxf(character.velocity.x, 0.0)
+				# i haven't a clue why but this stops all ground/air flickering
+				var snap_direction: float = -signf(ground_normal.dot(hit_normal))
+				character.velocity.y = minf(character.velocity.y, 40.0 * snap_direction)
+				return Vector2(character.velocity.x, 0)
 		
 		var snap_ray: Dictionary = _find_adjacent_ground(next_pos)
 		if not snap_ray.is_empty():

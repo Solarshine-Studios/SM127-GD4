@@ -31,13 +31,11 @@ script = ExtResource("11")
 unique_name_in_owner = true
 position = Vector2(0, -13)
 script = ExtResource("3")
-draw_debug = true
 collision_radius = Vector2(6, 13)
 
 [node name="TerrainExtruder" type="Node2D" parent="Components/Collider" unique_id=1607609496]
 unique_name_in_owner = true
 script = ExtResource("5_8brn5")
-draw_debug = true
 
 [node name="PhysicsStates" type="Node" parent="." unique_id=612454018]
 unique_name_in_owner = true
@@ -69,7 +67,7 @@ idle_threshold = 5.0
 air_name = "Air"
 allow_skidding = true
 accel_time = 0.3
-accel_curve = 1.3
+accel_curve = 1.4
 friction_time = 0.2
 friction_curve = 0.85
 skid_time = 0.16

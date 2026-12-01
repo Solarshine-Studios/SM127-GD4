@@ -38,7 +38,7 @@ script = ExtResource("1_8uh7m")
 character = NodePath("../Character")
 
 [node name="Character" parent="." unique_id=1097269363 instance=ExtResource("1_37kl0")]
-position = Vector2(-187, 250)
+position = Vector2(89, 251)
 
 [node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=2122496586]
 script = SubResource("GDScript_37kl0")

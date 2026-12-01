@@ -14,9 +14,9 @@ func _on_exit() -> void:
 func _update(delta: float) -> void:
 	## Movement
 	var move_dir: int = 0
-	if character.input["left"][0]: 
+	if character.input["left"][0] and not character.is_walled_left():
 		move_dir -= 1
-	if character.input["right"][0]: 
+	if character.input["right"][0] and not character.is_walled_right(): 
 		move_dir += 1
 	
 	if move_dir != 0:
@@ -25,11 +25,12 @@ func _update(delta: float) -> void:
 		do_friction(delta)
 	
 	## Animation
-	var current_speed: float = abs(character.velocity.x)
-	if current_speed > idle_threshold and not character.is_walled():
+	var current_speed: float = absf(character.velocity.x)
+	if current_speed > idle_threshold:
 		anim_speed = 1
-		if current_speed < top_speed:
-			anim_speed = 2 - (1 * (current_speed / top_speed))
+		# makes it look like he's scrambling to get to top speed
+		if move_dir != 0 and current_speed < top_speed:
+			anim_speed = 2.5 - (1.5 * (current_speed / top_speed))
 		if current_speed > top_speed:
 			anim_speed = current_speed / top_speed
 		animation = "walk"
