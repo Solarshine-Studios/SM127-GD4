@@ -337,7 +337,7 @@ func _try_grace_nudge(from_pos: Vector2, motion: Vector2) -> GraceInfo:
 			## If we're colliding with the ceiling, continue
 			if not ceiling_probe.is_empty():
 				var ceiling_normal: Vector2 = (ceiling_probe.normal as Vector2).normalized()
-				if ceiling_normal.dot(Vector2.UP) < AXIS_THRESHOLD:
+				if ceiling_normal.dot(Vector2.DOWN) >= AXIS_THRESHOLD:
 					var clear_pos: Vector2 = from_pos + Vector2(corner_grace_nudge * direction_sign, 0)
 					var clear_check: Dictionary = ray_check(clear_pos + probe_length, clear_pos - probe_length)
 					## If we wouldn't collide with the ceiling with corner grace length in account, continue
