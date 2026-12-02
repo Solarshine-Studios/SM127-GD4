@@ -48,7 +48,6 @@ var ground_tangent: Vector2 = Vector2.RIGHT
 
 ## TODO:
 ## - fix the thing where mario doesn't stop cleanly on walls and instead nudges into them
-## - investigate that odd phantom slope collision at the right edge of the level
 
 ## Initialize
 func _ready() -> void:

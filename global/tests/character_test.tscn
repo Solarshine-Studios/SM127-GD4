@@ -29,6 +29,9 @@ b = Vector2(86, 17)
 [sub_resource type="SegmentShape2D" id="SegmentShape2D_37kl0"]
 b = Vector2(1, -50)
 
+[sub_resource type="SegmentShape2D" id="SegmentShape2D_potqr"]
+b = Vector2(48, 0)
+
 [node name="Test" type="Node2D" unique_id=204644469]
 script = ExtResource("1_8uh7m")
 
@@ -69,3 +72,16 @@ polygon = PackedVector2Array(736, 128, 832, 128, 832, 112, 864, 112, 864, 128, 9
 
 [node name="CollisionPolygon2D3" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=957365239]
 polygon = PackedVector2Array(-136, -24, -48, -96, 40, -88, 88, -16, 88, 48, 40, 48, 40, 0, -40, 0, -40, 64, -72, 64, -72, 24, -104, 24, -104, 120, -136, 120)
+
+[node name="MovingPlatform" type="StaticBody2D" parent="." unique_id=603096939]
+script = SubResource("GDScript_37kl0")
+
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="MovingPlatform" unique_id=1594516951]
+polygon = PackedVector2Array(600, -56, 704, -56, 744, -8, 720, 32, 648, 48, 528, 16, 488, -128, 544, -192, 608, -192, 584, -128)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MovingPlatform" unique_id=1532613426]
+position = Vector2(760, 88)
+shape = SubResource("SegmentShape2D_potqr")
+one_way_collision = true
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=1492771192]

@@ -129,13 +129,32 @@ func _add_shape_segments(
 ) -> void:
 	if shape is SegmentShape2D:
 		var segment_shape := shape as SegmentShape2D
-		_try_add_segment(xform * segment_shape.a, xform * segment_shape.b, center, max_distance_squared, source, false, one_way, one_way_margin)
+		var flip_segment_normal: bool = one_way and xform.determinant() < 0.0
+		_try_add_segment(
+			xform * segment_shape.a,
+			xform * segment_shape.b,
+			center,
+			max_distance_squared,
+			source,
+			flip_segment_normal,
+			one_way,
+			one_way_margin
+		)
 
 	elif shape is ConcavePolygonShape2D:
 		var concave_shape := shape as ConcavePolygonShape2D
 		var segments: PackedVector2Array = concave_shape.segments
 		for index: int in range(0, segments.size() - 1, 2):
-			_try_add_segment(xform * segments[index], xform * segments[index + 1], center, max_distance_squared, source, false, one_way, one_way_margin)
+			_try_add_segment(
+				xform * segments[index],
+				xform * segments[index + 1],
+				center,
+				max_distance_squared,
+				source,
+				false,
+				one_way,
+				one_way_margin
+			)
 
 	elif shape is ConvexPolygonShape2D:
 		var convex_shape := shape as ConvexPolygonShape2D
@@ -187,132 +206,93 @@ func _try_add_segment(
 
 ## now to build shapes with those added segments
 func _build_extruded_segments(raw: Array[RawSegment], actor_radius: Vector2) -> Array[ExtrudedSegment]:
-	var count: int = raw.size()
-	var base_a: Array[Vector2] = []
-	var base_b: Array[Vector2] = []
-	var raw_lengths: Array[float] = []
-	var normals: Array[Vector2] = []
-	var directions: Array[Vector2] = []
-
-	base_a.resize(count)
-	base_b.resize(count)
-	raw_lengths.resize(count)
-	normals.resize(count)
-	directions.resize(count)
-
-	for index: int in range(count):
-		var raw_segment: RawSegment = raw[index]
-		var delta: Vector2 = raw_segment.b - raw_segment.a
-		var segment_length: float = delta.length()
-		var direction: Vector2 = delta / segment_length
-		var normalized: Vector2 = Vector2(direction.y, -direction.x).normalized()
-		if raw_segment.flip_normal:
-			normalized = -normalized
-		var offset: Vector2 = normalized * _projected_radius(normalized, actor_radius)
-
-		raw_lengths[index] = segment_length
-		directions[index] = direction
-		normals[index] = normalized
-		base_a[index] = raw_segment.a + offset
-		base_b[index] = raw_segment.b + offset
-
-	var has_incoming_join: Array[bool] = []
-	var outgoing_join: Array[int] = []
-	has_incoming_join.resize(count)
-	outgoing_join.resize(count)
-	has_incoming_join.fill(false)
-	outgoing_join.fill(-1)
-
-	for index: int in range(count):
-		var join_idx: int = _find_matching_next_segment(raw, index)
-		outgoing_join[index] = join_idx
-		if join_idx != -1:
-			has_incoming_join[join_idx] = true
-
-	var final_a: Array[Vector2] = base_a.duplicate()
-	var final_b: Array[Vector2] = base_b.duplicate()
-	var is_corner_segment: Array[bool] = []
-	is_corner_segment.resize(count)
-	is_corner_segment.fill(false)
-
-	var max_joint: float = maxf(actor_radius.x, actor_radius.y) * MAX_JOINT_MULTIPLIER
-
-	for index: int in range(count):
-		var raw_segment: RawSegment = raw[index]
-		var direction: Vector2 = directions[index]
-		var normal: Vector2 = normals[index]
-		var tangent_pad: float = _projected_radius(direction, actor_radius)
-
-		if not has_incoming_join[index]:
-			final_a[index] -= direction * tangent_pad
-		if outgoing_join[index] == -1:
-			final_b[index] += direction * tangent_pad
-
-		var join_index: int = outgoing_join[index]
-		if join_index != -1:
-			var next_raw: RawSegment = raw[join_index]
-			var next_direction: Vector2 = directions[join_index]
-			var next_normal: Vector2 = normals[join_index]
-			var angle_degrees: float = rad_to_deg(normal.angle_to(next_normal))
-			var is_sharp: bool = absf(angle_degrees) >= CORNER_THRESHOLD_DEGREES
-
-			var intersection: Variant = Geometry2D.line_intersects_line(
-				base_a[index], direction,
-				base_a[join_index], next_direction
-			)
-
-			var valid_joint: bool = false
-			var joint_point: Vector2 = Vector2.ZERO
-			if intersection is Vector2:
-				var point: Vector2 = intersection
-				var allow_distance: float = maxf(max_joint, maxf(raw_lengths[index], raw_lengths[join_index]) * 0.5)
-				if point.distance_to(raw_segment.b) <= allow_distance and point.distance_to(next_raw.a) <= allow_distance:
-					valid_joint = true
-					joint_point = point
-
-			if valid_joint:
-				var prev_end: Vector2 = final_b[index]
-				final_b[index] = joint_point
-				if not has_incoming_join[join_index] or final_a[join_index].is_equal_approx(base_a[join_index]):
-					final_a[join_index] = joint_point
-				else:
-					joint_point = final_a[join_index]
-					final_b[index] = joint_point
-
-				if is_sharp:
-					is_corner_segment[index] = true
-					is_corner_segment[join_index] = true
-					if prev_end.distance_to(joint_point) > MAX_BRIDGE_DISTANCE:
-						var cap := ExtrudedSegment.new()
-						cap.a = prev_end
-						cap.b = joint_point
-						cap.normal = (normal + next_normal).normalized()
-						if cap.normal.is_zero_approx():
-							cap.normal = normal
-						cap.is_corner = true
-						cap.one_way = raw_segment.one_way and next_raw.one_way
-						cap.source = raw_segment.source
-			else:
-				var mid_point: Vector2 = (final_b[index] + final_a[join_index]) * 0.5
-				final_b[index] = mid_point
-				final_a[join_index] = mid_point
-				if is_sharp:
-					is_corner_segment[index] = true
-					is_corner_segment[join_index] = true
-
+	var rect_corners: Array[Vector2] = [
+		Vector2(-actor_radius.x, -actor_radius.y),
+		Vector2(actor_radius.x, -actor_radius.y),
+		Vector2(actor_radius.x, actor_radius.y),
+		Vector2(-actor_radius.x, actor_radius.y),
+	]
 	var out: Array[ExtrudedSegment] = []
-	for index: int in range(count):
-		var raw_segment: RawSegment = raw[index]
-		var segment := ExtrudedSegment.new()
-		segment.a = final_a[index]
-		segment.b = final_b[index]
-		segment.normal = normals[index]
-		segment.is_corner = is_corner_segment[index]
-		segment.one_way = raw_segment.one_way
-		segment.source = raw_segment.source
-		out.append(segment)
+
+	for raw_segment: RawSegment in raw:
+		var delta: Vector2 = raw_segment.b - raw_segment.a
+		if delta.is_zero_approx():
+			continue
+
+		if raw_segment.one_way:
+			var one_way_segment := _build_one_way_extruded_segment(raw_segment, actor_radius)
+			if one_way_segment != null:
+				out.append(one_way_segment)
+			continue
+
+		var candidates: Array[Vector2] = []
+		for corner: Vector2 in rect_corners:
+			var point_a: Vector2 = raw_segment.a + corner
+			var point_b: Vector2 = raw_segment.b + corner
+			if raw_segment.flip_normal:
+				point_a = Vector2(raw_segment.a.x - corner.x, raw_segment.a.y - corner.y)
+				point_b = Vector2(raw_segment.b.x - corner.x, raw_segment.b.y - corner.y)
+			candidates.append(point_a)
+			candidates.append(point_b)
+
+		var hull: PackedVector2Array = Geometry2D.convex_hull(PackedVector2Array(candidates))
+		if hull.size() < 3:
+			continue
+
+		var signed_area: float = 0.0
+		for index: int in range(hull.size()):
+			var point_1: Vector2 = hull[index]
+			var point_2: Vector2 = hull[(index + 1) % hull.size()]
+			signed_area += (point_1.x * point_2.y - point_2.x * point_1.y)
+		var is_counter_clockwise: bool = signed_area >= 0.0
+
+		for index: int in range(hull.size()):
+			var a: Vector2 = hull[index]
+			var b: Vector2 = hull[(index + 1) % hull.size()]
+			var edge: Vector2 = b - a
+			if edge.is_zero_approx():
+				continue
+
+			var tangent: Vector2 = edge.normalized()
+			var outward_normal: Vector2 = Vector2(tangent.y, -tangent.x) if is_counter_clockwise else Vector2(-tangent.y, tangent.x)
+			if raw_segment.flip_normal:
+				outward_normal = -outward_normal
+
+			var segment := ExtrudedSegment.new()
+			segment.a = a
+			segment.b = b
+			segment.normal = outward_normal.normalized()
+			var raw_dir: Vector2 = delta.normalized()
+			segment.is_corner = absf(tangent.dot(raw_dir)) < 0.999
+			segment.one_way = raw_segment.one_way
+			segment.source = raw_segment.source
+			out.append(segment)
 
 	return out
+
+func _build_one_way_extruded_segment(raw_segment: RawSegment, actor_radius: Vector2) -> ExtrudedSegment:
+	var dir: Vector2 = (raw_segment.b - raw_segment.a).normalized()
+	if dir.is_zero_approx():
+		return null
+
+	var normal: Vector2 = Vector2(dir.y, -dir.x).normalized()
+	if raw_segment.flip_normal:
+		normal = -normal
+
+	var perpendicular_dist: float = _projected_radius(normal, actor_radius)
+	var parallel_dist: float = _projected_radius(dir, actor_radius)
+
+	var perpendicular_offset: Vector2 = normal * perpendicular_dist
+	var parallel_offset: Vector2 = dir * parallel_dist
+
+	var segment := ExtrudedSegment.new()
+	segment.a = raw_segment.a + perpendicular_offset - parallel_offset
+	segment.b = raw_segment.b + perpendicular_offset + parallel_offset
+	segment.normal = normal
+	segment.is_corner = false
+	segment.one_way = true
+	segment.source = raw_segment.source
+	return segment
 
 ## right, we need to find stuff (minor details) 
 func _find_matching_next_segment(raw: Array[RawSegment], index: int) -> int:
@@ -356,7 +336,6 @@ func _find_collision_objects(root: Node) -> Array[CollisionObject2D]:
 			stack.append(child)
 	return found
 
-## ghelpers
 func _projected_radius(axis: Vector2, radius: Vector2) -> float:
 	var x_term: float = radius.x * axis.x
 	var y_term: float = radius.y * axis.y
