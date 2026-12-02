@@ -32,6 +32,12 @@ var _raw_segments: Array[RawSegment] = []
 
 @export var search_margin: float = 128.0
 @export var draw_debug: bool = false
+var debug_node: TerrainExtruderDebug
+
+func _ready() -> void:
+	if draw_debug:
+		debug_node = TerrainExtruderDebug.new()
+		owner.owner.add_child.call_deferred(debug_node)
 
 ## if u wanna get into terrain_extruder.gd this is the best place to start
 ## don't trust that guy on reddit who says to do it in chronological order hes dumb
@@ -45,8 +51,9 @@ func rebuild_for_point(world_pos: Vector2, actor_radius: Vector2, collision_mask
 	if not _raw_segments.is_empty():
 		extruded_segments = _build_extruded_segments(_raw_segments, actor_radius)
 
-	if draw_debug:
-		queue_redraw()
+	if draw_debug and is_instance_valid(debug_node):
+		debug_node.extruded_segments = extruded_segments
+		debug_node.queue_redraw()
 
 func intersect_ray(from_pos: Vector2, to_pos: Vector2, ray_dir: Vector2, max_dot: float) -> Dictionary:
 	if extruded_segments.is_empty():
@@ -381,15 +388,3 @@ func _extract_one_way_info(collision_object: CollisionObject2D, owner_id: int) -
 			margin = maxf(margin, float(margin_val))
 
 	return {"one_way": one_way, "margin": margin}
-
-## Debug visuals
-func _draw() -> void:
-	if not draw_debug:
-		return
-	
-	## blue means you snap to it, orange means you detach from it
-	## specifically, in the context of following a ground path
-	## there are other ways to detach from the ground
-	for segment in extruded_segments:
-		var color: Color = Color.ORANGE if segment.is_corner else Color.CYAN
-		draw_line(to_local(segment.a), to_local(segment.b), color, 2.0)
