@@ -4,24 +4,49 @@
 [ext_resource type="PackedScene" uid="uid://cpoiaf33dcvs5" path="res://character/character.tscn" id="1_37kl0"]
 [ext_resource type="PackedScene" uid="uid://bobyj1xpkk7l7" path="res://level/camera/camera.tscn" id="2_6uqi0"]
 [ext_resource type="PackedScene" uid="uid://qwsckk4rwuts" path="res://menu/pause/pause_controller.tscn" id="2_ppyta"]
+[ext_resource type="Script" uid="uid://dufcpeokmh37y" path="res://global/tests/platform_mover.gd" id="5_ebm6l"]
+[ext_resource type="Script" uid="uid://bbikiv1bf46fb" path="res://global/tests/polygon_drawer.gd" id="5_fhkuq"]
+[ext_resource type="Script" uid="uid://c005sqggs3d5n" path="res://global/tests/segment_drawer.gd" id="6_c2i82"]
+[ext_resource type="Script" uid="uid://oewtjiousa8f" path="res://global/tests/moving_collider.gd" id="7_64wmp"]
 
-[sub_resource type="GDScript" id="GDScript_37kl0"]
-script/source = "extends StaticBody2D
+[sub_resource type="Animation" id="Animation_potqr"]
+length = 0.001
+step = 0.1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("MovingPlatform:position")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0.0009999999),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Vector2(0, 0)]
+}
 
+[sub_resource type="Animation" id="Animation_ebm6l"]
+resource_name = "move"
+loop_mode = 1
+step = 0.1
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("MovingPlatform:position")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.5),
+"transitions": PackedFloat32Array(-2, -2),
+"update": 0,
+"values": [Vector2(0, 0), Vector2(32, -128)]
+}
 
-func _draw() -> void:
-	for child: Node2D in get_children():
-		if child is CollisionPolygon2D:
-			var new_poly: PackedVector2Array = (child as CollisionPolygon2D).polygon
-			for index in range(new_poly.size()):
-				new_poly[index] += child.global_position
-			draw_polygon(new_poly, [Color.WHITE])
-		else:
-			var segment: SegmentShape2D = (child as CollisionShape2D).shape
-			var a: Vector2 = child.transform * segment.a
-			var b: Vector2 = child.transform * segment.b
-			draw_line(a, b, Color.WHITE)
-"
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_fhkuq"]
+_data = {
+&"RESET": SubResource("Animation_potqr"),
+&"move": SubResource("Animation_ebm6l")
+}
 
 [sub_resource type="SegmentShape2D" id="SegmentShape2D_teedc"]
 b = Vector2(86, 17)
@@ -35,53 +60,65 @@ b = Vector2(48, 0)
 [node name="Test" type="Node2D" unique_id=204644469]
 script = ExtResource("1_8uh7m")
 
+[node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=1492771192]
+callback_mode_process = 0
+libraries/ = SubResource("AnimationLibrary_fhkuq")
+script = ExtResource("5_ebm6l")
+
 [node name="PauseController" parent="." unique_id=532719823 instance=ExtResource("2_ppyta")]
 
 [node name="Camera" parent="." unique_id=180537288 node_paths=PackedStringArray("character") instance=ExtResource("2_6uqi0")]
 character = NodePath("../Character")
 
 [node name="Character" parent="." unique_id=1097269363 instance=ExtResource("1_37kl0")]
-position = Vector2(89, 251)
+position = Vector2(848, 96)
 
 [node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=2122496586]
-script = SubResource("GDScript_37kl0")
 
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=843115271]
 polygon = PackedVector2Array(-590, 108, -435, 186, -407, 116, -349, 128, -371, 209, -292, 243, -99, 277, -84, 165, 22, 170, 45, 193, 60, 263, 106, 303, 298, 119, 635, 146, 796, 343, 800, 423, 719, 504, -186, 548, -818, 417, -1351, 447, -1569, 443, -1568, 257, -1391, 258, -1269, 225, -1129, 88, -939, 1, -714, -32, -539, -6)
+script = ExtResource("5_fhkuq")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D" unique_id=1288253803]
 position = Vector2(-408, 49)
 shape = SubResource("SegmentShape2D_teedc")
 one_way_collision = true
 one_way_collision_direction = Vector2(-0.19044924, 0.9816971)
+script = ExtResource("6_c2i82")
 
 [node name="CollisionShape2D2" type="CollisionShape2D" parent="StaticBody2D" unique_id=1615951882]
 position = Vector2(-482, 113)
 shape = SubResource("SegmentShape2D_37kl0")
 one_way_collision = true
 one_way_collision_direction = Vector2(-1, 0)
+script = ExtResource("6_c2i82")
 
 [node name="CollisionShape2D3" type="CollisionShape2D" parent="StaticBody2D" unique_id=496000996]
 position = Vector2(-146, 257)
 shape = SubResource("SegmentShape2D_37kl0")
 one_way_collision = true
 one_way_collision_direction = Vector2(1, 0)
+script = ExtResource("6_c2i82")
 
 [node name="CollisionPolygon2D2" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=1222443996]
 polygon = PackedVector2Array(736, 128, 832, 128, 832, 112, 864, 112, 864, 128, 928, 128, 928, 96, 960, 96, 960, 128, 1024, 128, 1024, 80, 1056, 80, 1056, 128, 1120, 128, 1120, 64, 1152, 64, 1152, 128, 1216, 128, 1216, 48, 1248, 48, 1248, 128, 1312, 128, 1312, 32, 1344, 32, 1344, 128, 1408, 128, 1408, 16, 1440, 16, 1440, 128, 1504, 128, 1504, 0, 1536, 0, 1536, 128, 1600, 128, 1600, 272, 800, 272)
+script = ExtResource("5_fhkuq")
 
 [node name="CollisionPolygon2D3" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=957365239]
 polygon = PackedVector2Array(-136, -24, -48, -96, 40, -88, 88, -16, 88, 48, 40, 48, 40, 0, -40, 0, -40, 64, -72, 64, -72, 24, -104, 24, -104, 120, -136, 120)
+script = ExtResource("5_fhkuq")
 
 [node name="MovingPlatform" type="StaticBody2D" parent="." unique_id=603096939]
-script = SubResource("GDScript_37kl0")
+script = ExtResource("7_64wmp")
 
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="MovingPlatform" unique_id=1594516951]
 polygon = PackedVector2Array(600, -56, 704, -56, 744, -8, 720, 32, 648, 48, 528, 16, 488, -128, 544, -192, 608, -192, 584, -128)
+script = ExtResource("5_fhkuq")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="MovingPlatform" unique_id=1532613426]
 position = Vector2(760, 88)
 shape = SubResource("SegmentShape2D_potqr")
 one_way_collision = true
+script = ExtResource("6_c2i82")
 
-[node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=1492771192]
+[connection signal="on_touch" from="MovingPlatform" to="AnimationPlayer" method="touched"]

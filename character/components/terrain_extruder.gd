@@ -52,6 +52,7 @@ func rebuild_for_point(world_pos: Vector2, actor_radius: Vector2, collision_mask
 		extruded_segments = _build_extruded_segments(_raw_segments, actor_radius)
 
 	if draw_debug and is_instance_valid(debug_node):
+		debug_node.global_transform = Transform2D.IDENTITY
 		debug_node.extruded_segments = extruded_segments
 		debug_node.queue_redraw()
 
@@ -99,7 +100,9 @@ func _collect_nearby_segments(center: Vector2, max_distance: float, collision_ma
 	for collision_object in _find_collision_objects(tree.current_scene):
 		if (collision_object.collision_layer & collision_mask) == 0:
 			continue
-
+		
+		collision_object.force_update_transform()
+		
 		for owner_id in collision_object.get_shape_owners():
 			if collision_object.is_shape_owner_disabled(owner_id):
 				continue

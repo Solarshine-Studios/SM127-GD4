@@ -37,6 +37,11 @@ var is_grounded: bool = false
 var ground_normal: Vector2 = Vector2.UP
 var ground_tangent: Vector2 = Vector2.RIGHT
 
+## variables for tracking moving platform status
+var ground_platform: MovingCollider = null
+var last_platform: MovingCollider = null
+var _notified_platforms: Array[MovingCollider] = []
+
 @export var draw_debug: bool
 @onready var character: Character = owner
 @onready var terrain_extruder: TerrainExtruder = get_node("TerrainExtruder")
@@ -65,11 +70,17 @@ func _update(delta: float) -> void:
 		clear_floor_info()
 
 	working_position = last_position
+
+	if is_instance_valid(ground_platform) and is_grounded:
+		_carry_movement(ground_platform, true)
+	elif is_instance_valid(last_platform) and is_misc_colliding():
+		_carry_movement(last_platform, false)
+
 	terrain_extruder.rebuild_for_point(working_position, collision_radius, character.collision_mask)
-	
+
 	var motion: Vector2 = character.velocity * delta
 	if should_detach_from_ground():
-		detach_from_ground()
+		detach_from_ground(delta)
 
 	# unfort the ray doesn't always detect ground collision if you're already touching the ground :P
 	# so, groundedness is actually tracked separately from ray hits
@@ -83,10 +94,8 @@ func _update(delta: float) -> void:
 			step_recursive(motion, 0)
 	
 	character.global_position = working_position - offset
+	global_position = character.global_position + offset
 	last_position = global_position
-
-	if draw_debug:
-		queue_redraw()
 
 func step_recursive(motion: Vector2, depth: int) -> void:
 	if depth >= MAX_SLIDE_COUNT or motion.is_zero_approx():
@@ -107,7 +116,13 @@ func step_recursive(motion: Vector2, depth: int) -> void:
 
 	var normal: Vector2 = (hit_result.normal as Vector2).normalized()
 	var hit_pos: Vector2 = hit_result.position
+	var hit_platform := _extract_body(hit_result)
+	if is_instance_valid(hit_platform):
+		last_platform = hit_platform
+
 	record_ray_contact(normal, hit_pos)
+	if normal.dot(Vector2.UP) >= AXIS_THRESHOLD and is_instance_valid(hit_platform):
+		ground_platform = hit_platform
 
 	var surface_pos: Vector2 = hit_pos + (normal * SKIN_OFFSET)
 	working_position = surface_pos
@@ -115,17 +130,21 @@ func step_recursive(motion: Vector2, depth: int) -> void:
 	if normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
 		var keep_x: float = character.velocity.x
 		character.velocity = Vector2(keep_x, 0.0)
+		touch_notify(hit_result, normal, hit_pos)
 		return
 
 	var remaining_motion: Vector2 = (global_cast_to - hit_pos).slide(normal)
 	character.velocity = character.velocity.slide(normal)
 
-	if not remaining_motion.is_zero_approx():
-		# fixes clipping due to float imprecision
-		var into_surface: float = remaining_motion.dot(-normal)
-		if into_surface > 0.0:
-			remaining_motion += normal * into_surface
-		step_recursive(remaining_motion, depth + 1)
+	if remaining_motion.is_zero_approx():
+		touch_notify(hit_result, normal, hit_pos)
+		return
+
+	# fixes clipping due to float imprecision
+	var into_surface: float = remaining_motion.dot(-normal)
+	if into_surface > 0.0:
+		remaining_motion += normal * into_surface
+	step_recursive(remaining_motion, depth + 1)
 
 ## Backface exclusion and one ways
 func ray_check(
@@ -158,34 +177,13 @@ func ray_check(
 
 	return {}
 
-func check_one_way_hit(hit: Dictionary, ray_dir: Vector2) -> bool:
-	var collider: Object = hit.get("collider")
-	if not (collider is CollisionObject2D):
-		return true
-
-	var shape_idx: int = int(hit.get("shape", -1))
-	if shape_idx < 0:
-		return true
-
-	var collision_obj := collider as CollisionObject2D
-	var owner_id: int = collision_obj.shape_find_owner(shape_idx)
-	var shape_owner: Object = collision_obj.shape_owner_get_owner(owner_id)
-	if shape_owner == null or not (shape_owner is Node2D):
-		return true
-
-	if not shape_owner.get("one_way_collision"):
-		return true
-
-	var local_dir: Vector2 = shape_owner.get("one_way_collision_direction")
-	if local_dir == null or local_dir.is_zero_approx():
-		local_dir = Vector2.DOWN
-
-	var world_dir: Vector2 = (shape_owner as Node2D).global_transform.basis_xform(local_dir).normalized()
-	return ray_dir.dot(world_dir) >= ONE_WAY_OPPOSE_THRESHOLD
-
 ## Transition to airborne mode
-func detach_from_ground() -> void:
+func detach_from_ground(delta: float) -> void:
 	is_grounded = false
+	if is_instance_valid(ground_platform):
+		var exit_vel := get_exit_velocity(ground_platform.get_delta_transform(), working_position, delta)
+		character.velocity += exit_vel
+		ground_platform = null
 	floor_info.is_colliding = false
 	floor_info.normal = Vector2.ZERO
 	floor_info.hit_pos = Vector2.ZERO
@@ -234,11 +232,17 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 		if not hit.is_empty():
 			var hit_normal: Vector2 = (hit.normal as Vector2).normalized()
 			var hit_pos: Vector2 = hit.position
+			var hit_platform: MovingCollider = _extract_body(hit)
+			if hit_platform != null:
+				last_platform = hit_platform
+
 			var traveled: float = current_pos.distance_to(hit_pos)
 			remaining_dist = max(0.0, remaining_dist - traveled)
 			
 			# can be walked on
 			if hit_normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
+				if hit_platform != null:
+					ground_platform = hit_platform
 				set_floor_contact(hit_normal, hit_pos)
 				current_pos = hit_pos + (hit_normal * SKIN_OFFSET)
 				continue
@@ -255,6 +259,7 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 				# i haven't a clue why but this stops all ground/air flickering
 				var snap_direction: float = -signf(ground_normal.dot(hit_normal))
 				character.velocity.y = minf(character.velocity.y, 40.0 * snap_direction)
+				touch_notify(hit, hit_normal, hit_pos)
 				return Vector2(character.velocity.x, 0)
 		
 		var snap_ray: Dictionary = _find_adjacent_ground(next_pos)
@@ -262,13 +267,17 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 			# found the next polyline, we oughta follow it
 			var snap_normal: Vector2 = (snap_ray.normal as Vector2).normalized()
 			if snap_normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
+				var snap_platform: MovingCollider = _extract_body(snap_ray)
+				if snap_platform != null:
+					ground_platform = snap_platform
+					last_platform = snap_platform
 				var snap_pos: Vector2 = (snap_ray.position as Vector2) + (snap_normal * SKIN_OFFSET)
 				set_floor_contact(snap_normal, snap_pos)
 				current_pos = snap_pos
 				remaining_dist = 0.0
 				continue
 
-		detach_from_ground()
+		detach_from_ground(delta)
 		working_position = next_pos
 		return ground_tangent * (remaining_dist * direction)
 
@@ -395,6 +404,49 @@ func clear_misc_contact_info() -> void:
 		contact_info.is_colliding = false
 		contact_info.normal = Vector2.ZERO
 		contact_info.hit_pos = Vector2.ZERO
+
+func is_misc_colliding() -> bool:
+	return ceiling_info.is_colliding or left_info.is_colliding or right_info.is_colliding
+
+## Moving platforms
+func _extract_body(hit_result: Dictionary) -> MovingCollider:
+	if hit_result.is_empty():
+		return null
+
+	var obj: Variant = hit_result.get("collider", null)
+	while obj is Node:
+		if obj is MovingCollider:
+			return obj
+		obj = (obj as Node).get_parent()
+
+	return null
+
+func _carry_movement(platform: MovingCollider, update_ground_basis: bool) -> void:
+	if not is_instance_valid(platform):
+		return
+
+	platform.sync_transform_delta()
+	working_position = platform.apply_delta_to_point(working_position)
+
+	if update_ground_basis and is_grounded:
+		var rotated_normal := platform.apply_linear_delta_to_vector(ground_normal).normalized()
+		if not rotated_normal.is_zero_approx():
+			ground_normal = rotated_normal
+			ground_tangent = Vector2(ground_normal.y, -ground_normal.x).normalized()
+
+func touch_notify(hit_result: Dictionary, normal: Vector2, hit_pos: Vector2) -> void:
+	var platform := _extract_body(hit_result)
+	if platform == null or platform in _notified_platforms:
+		return
+
+	_notified_platforms.append(platform)
+	last_platform = platform
+	platform.touched(self, normal, hit_pos)
+
+func get_exit_velocity(delta_xform: Transform2D, point: Vector2, delta: float) -> Vector2:
+	if delta <= 0.0:
+		return Vector2.ZERO
+	return ((delta_xform * point) - point) / delta
 
 ## Debug visuals
 func _draw() -> void:
