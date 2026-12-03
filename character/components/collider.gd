@@ -116,7 +116,7 @@ func step_recursive(motion: Vector2, depth: int) -> void:
 
 	var normal: Vector2 = (hit_result.normal as Vector2).normalized()
 	var hit_pos: Vector2 = hit_result.position
-	var hit_platform := _extract_body(hit_result)
+	var hit_platform: MovingCollider = hit_result.moving_platform
 	if is_instance_valid(hit_platform):
 		last_platform = hit_platform
 
@@ -150,7 +150,8 @@ func step_recursive(motion: Vector2, depth: int) -> void:
 func ray_check(
 	from_pos: Vector2,
 	to_pos: Vector2,
-	max_dot: float = FACING_DOT_TOLERANCE
+	max_dot: float = FACING_DOT_TOLERANCE,
+	platform_lookahead: float = 1.0
 ) -> Dictionary:
 	var move_vector: Vector2 = to_pos - from_pos
 	if move_vector.is_zero_approx():
@@ -159,10 +160,16 @@ func ray_check(
 	var total_length: float = move_vector.length()
 	var ray_dir: Vector2 = move_vector / total_length
 	var traveled: float = 0.0
-	
+
 	for _i in range(MAX_RAY_STEPS):
 		var current_from: Vector2 = from_pos + ray_dir * traveled
-		var hit: Dictionary = terrain_extruder.intersect_ray(current_from, to_pos, ray_dir, max_dot)
+		var hit: Dictionary = terrain_extruder.intersect_ray(
+			current_from,
+			to_pos,
+			ray_dir,
+			max_dot,
+			platform_lookahead
+		)
 		if hit.is_empty():
 			return {}
 
@@ -181,9 +188,12 @@ func ray_check(
 func detach_from_ground(delta: float) -> void:
 	is_grounded = false
 	if is_instance_valid(ground_platform):
-		var exit_vel := get_exit_velocity(ground_platform.get_delta_transform(), working_position, delta)
-		character.velocity += exit_vel
+		var exit_vel: Vector2 = get_exit_velocity(ground_platform.get_delta_transform(), working_position, delta)
 		ground_platform = null
+		# is it realistic? not entirely. does it feel better? YEA, A LOT. 
+		if absf(character.velocity.x) <= absf(character.velocity.x + exit_vel.x):
+			character.velocity.x += exit_vel.x
+		character.velocity.y += min(exit_vel.y, 0.0)
 	floor_info.is_colliding = false
 	floor_info.normal = Vector2.ZERO
 	floor_info.hit_pos = Vector2.ZERO
@@ -232,7 +242,7 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 		if not hit.is_empty():
 			var hit_normal: Vector2 = (hit.normal as Vector2).normalized()
 			var hit_pos: Vector2 = hit.position
-			var hit_platform: MovingCollider = _extract_body(hit)
+			var hit_platform: MovingCollider = hit.moving_platform
 			if hit_platform != null:
 				last_platform = hit_platform
 
@@ -267,7 +277,7 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 			# found the next polyline, we oughta follow it
 			var snap_normal: Vector2 = (snap_ray.normal as Vector2).normalized()
 			if snap_normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
-				var snap_platform: MovingCollider = _extract_body(snap_ray)
+				var snap_platform: MovingCollider = snap_ray.moving_platform
 				if snap_platform != null:
 					ground_platform = snap_platform
 					last_platform = snap_platform
@@ -409,18 +419,6 @@ func is_misc_colliding() -> bool:
 	return ceiling_info.is_colliding or left_info.is_colliding or right_info.is_colliding
 
 ## Moving platforms
-func _extract_body(hit_result: Dictionary) -> MovingCollider:
-	if hit_result.is_empty():
-		return null
-
-	var obj: Variant = hit_result.get("collider", null)
-	while obj is Node:
-		if obj is MovingCollider:
-			return obj
-		obj = (obj as Node).get_parent()
-
-	return null
-
 func _carry_movement(platform: MovingCollider, update_ground_basis: bool) -> void:
 	if not is_instance_valid(platform):
 		return
@@ -428,13 +426,13 @@ func _carry_movement(platform: MovingCollider, update_ground_basis: bool) -> voi
 	working_position = platform.apply_delta_to_point(working_position)
 
 	if update_ground_basis and is_grounded:
-		var rotated_normal := platform.apply_linear_delta_to_vector(ground_normal).normalized()
+		var rotated_normal: Vector2 = platform.apply_linear_delta_to_vector(ground_normal).normalized()
 		if not rotated_normal.is_zero_approx():
 			ground_normal = rotated_normal
 			ground_tangent = Vector2(ground_normal.y, -ground_normal.x).normalized()
 
 func touch_notify(hit_result: Dictionary, normal: Vector2, hit_pos: Vector2) -> void:
-	var platform := _extract_body(hit_result)
+	var platform: MovingCollider = hit_result.moving_platform
 	if platform == null or platform in _notified_platforms:
 		return
 

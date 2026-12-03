@@ -26,6 +26,7 @@ class ExtrudedSegment:
 	var is_corner: bool = false
 	var one_way: bool = false
 	var source: CollisionObject2D
+	var moving_platform: MovingCollider
 
 var extruded_segments: Array[ExtrudedSegment] = []
 var _raw_segments: Array[RawSegment] = []
@@ -56,7 +57,13 @@ func rebuild_for_point(world_pos: Vector2, actor_radius: Vector2, collision_mask
 		debug_node.extruded_segments = extruded_segments
 		debug_node.queue_redraw()
 
-func intersect_ray(from_pos: Vector2, to_pos: Vector2, ray_dir: Vector2, max_dot: float) -> Dictionary:
+func intersect_ray(
+	from_pos: Vector2,
+	to_pos: Vector2,
+	ray_dir: Vector2,
+	max_dot: float,
+	platform_lookahead: float = 1.0
+) -> Dictionary:
 	if extruded_segments.is_empty():
 		return {}
 
@@ -85,7 +92,28 @@ func intersect_ray(from_pos: Vector2, to_pos: Vector2, ray_dir: Vector2, max_dot
 					"collider": segment.source,
 					"is_corner": segment.is_corner,
 					"one_way": segment.one_way,
+					"moving_platform": segment.moving_platform,
+					"predicted": false,
 				}
+
+		if is_instance_valid(segment.moving_platform) and not is_zero_approx(platform_lookahead):
+			var predict_a: Vector2 = segment.moving_platform.predict_point(segment.a, platform_lookahead)
+			var predict_b: Vector2 = segment.moving_platform.predict_point(segment.b, platform_lookahead)
+			var predict_hit: Variant = Geometry2D.segment_intersects_segment(from_pos, to_pos, predict_a, predict_b)
+			if predict_hit is Vector2:
+				var predict_point: Vector2 = predict_hit
+				var predict_distance_squared: float = from_pos.distance_squared_to(predict_point)
+				if predict_distance_squared < best_distance_squared:
+					best_distance_squared = predict_distance_squared
+					best_hit = {
+						"position": predict_point,
+						"normal": segment.normal,
+						"collider": segment.source,
+						"is_corner": segment.is_corner,
+						"one_way": segment.one_way,
+						"moving_platform": segment.moving_platform,
+						"predicted": true,
+					}
 
 	return best_hit
 
@@ -269,6 +297,7 @@ func _build_extruded_segments(raw: Array[RawSegment], actor_radius: Vector2) -> 
 			segment.is_corner = absf(tangent.dot(raw_dir)) < 0.999
 			segment.one_way = raw_segment.one_way
 			segment.source = raw_segment.source
+			segment.moving_platform = _extract_moving_body(raw_segment.source)
 			out.append(segment)
 
 	return out
@@ -295,6 +324,7 @@ func _build_one_way_extruded_segment(raw_segment: RawSegment, actor_radius: Vect
 	segment.is_corner = false
 	segment.one_way = true
 	segment.source = raw_segment.source
+	segment.moving_platform = _extract_moving_body(raw_segment.source)
 	return segment
 
 ## right, we need to find stuff (minor details) 
@@ -370,3 +400,10 @@ func _extract_one_way_info(collision_object: CollisionObject2D, owner_id: int) -
 			margin = maxf(margin, float(margin_val))
 
 	return {"one_way": one_way, "margin": margin}
+
+func _extract_moving_body(collider: Variant) -> MovingCollider:
+	while collider is Node:
+		if collider is MovingCollider:
+			return collider
+		collider = (collider as Node).get_parent()
+	return null

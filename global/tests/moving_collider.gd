@@ -35,6 +35,12 @@ func apply_delta_to_point(point: Vector2) -> Vector2:
 func apply_linear_delta_to_vector(vec: Vector2) -> Vector2:
 	return _last_delta_transform.basis_xform(vec)
 
+func predict_point(point: Vector2, lookahead: float = 1.0) -> Vector2:
+	if is_zero_approx(lookahead) or _last_delta_transform == Transform2D.IDENTITY:
+		return point
+	var delta_vec: Vector2 = (_last_delta_transform * point) - point
+	return point + (delta_vec * lookahead)
+
 func touched(collider: CharacterCollider, normal: Vector2, hit_pos: Vector2) -> void:
 	on_touch.emit(collider, normal, hit_pos)
 	print("mario cancelled")
