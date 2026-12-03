@@ -425,7 +425,6 @@ func _carry_movement(platform: MovingCollider, update_ground_basis: bool) -> voi
 	if not is_instance_valid(platform):
 		return
 
-	platform.sync_transform_delta()
 	working_position = platform.apply_delta_to_point(working_position)
 
 	if update_ground_basis and is_grounded:

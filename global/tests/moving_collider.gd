@@ -8,8 +8,12 @@ var _has_prev_transform: bool = false
 var _last_delta_transform: Transform2D = Transform2D.IDENTITY
 
 func _ready() -> void:
+	process_physics_priority = -20
 	_prev_transform = global_transform
 	_has_prev_transform = true
+
+func _physics_process(_delta: float) -> void:
+	sync_transform_delta()
 
 func sync_transform_delta() -> void:
 	if not _has_prev_transform:
