@@ -65,6 +65,7 @@ func _update(delta: float) -> void:
 	if delta <= 0.0:
 		return
 
+	_notified_platforms.clear()
 	clear_misc_contact_info()
 	if not is_grounded:
 		clear_floor_info()
@@ -92,7 +93,7 @@ func _update(delta: float) -> void:
 			motion = _follow_ground(delta, motion)
 		if not motion.is_zero_approx():
 			step_recursive(motion, 0)
-	
+
 	character.global_position = working_position - offset
 	global_position = character.global_position + offset
 	last_position = global_position
@@ -104,7 +105,7 @@ func step_recursive(motion: Vector2, depth: int) -> void:
 	var global_point: Vector2 = working_position
 	var global_cast_to: Vector2 = working_position + motion
 
-	var hit_result: Dictionary = ray_check(global_point, global_cast_to)
+	var hit_result: Dictionary = ray_check(global_point, global_cast_to, FACING_DOT_TOLERANCE)
 	if hit_result.is_empty():
 		working_position = global_cast_to
 		return
@@ -124,7 +125,8 @@ func step_recursive(motion: Vector2, depth: int) -> void:
 	if normal.dot(Vector2.UP) >= AXIS_THRESHOLD and is_instance_valid(hit_platform):
 		ground_platform = hit_platform
 
-	var surface_pos: Vector2 = hit_pos + (normal * SKIN_OFFSET)
+	var contact_skin: float = maxf(SKIN_OFFSET, 0.25) if (normal.dot(Vector2.UP) >= AXIS_THRESHOLD and character.velocity.y > 0.0) else SKIN_OFFSET
+	var surface_pos: Vector2 = hit_pos + (normal * contact_skin)
 	working_position = surface_pos
 
 	if normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
@@ -150,8 +152,7 @@ func step_recursive(motion: Vector2, depth: int) -> void:
 func ray_check(
 	from_pos: Vector2,
 	to_pos: Vector2,
-	max_dot: float = FACING_DOT_TOLERANCE,
-	platform_lookahead: float = 1.0
+	max_dot: float = FACING_DOT_TOLERANCE
 ) -> Dictionary:
 	var move_vector: Vector2 = to_pos - from_pos
 	if move_vector.is_zero_approx():
@@ -167,8 +168,7 @@ func ray_check(
 			current_from,
 			to_pos,
 			ray_dir,
-			max_dot,
-			platform_lookahead
+			max_dot
 		)
 		if hit.is_empty():
 			return {}
@@ -208,7 +208,7 @@ func should_detach_from_ground() -> bool:
 ## Ground following
 func _find_adjacent_ground(from_pos: Vector2) -> Dictionary:
 	var to_pos: Vector2 = from_pos - (ground_normal * SNAP_LENGTH)
-	return ray_check(from_pos, to_pos)
+	return ray_check(from_pos, to_pos, FACING_DOT_TOLERANCE)
 
 func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 	# don't want to lose speed on slope movement
@@ -227,7 +227,7 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 			var last_vel_x: float = character.velocity.x
 			character.velocity = ground_tangent * (follow_velocity / delta)
 			character.velocity.x = last_vel_x
-			
+
 			working_position = current_pos
 			set_floor_contact(ground_normal, working_position)
 			return Vector2.ZERO
@@ -237,7 +237,8 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 
 		var hit: Dictionary = ray_check(
 			current_pos,
-			next_pos
+			next_pos,
+			FACING_DOT_TOLERANCE
 		)
 		if not hit.is_empty():
 			var hit_normal: Vector2 = (hit.normal as Vector2).normalized()
@@ -248,7 +249,7 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 
 			var traveled: float = current_pos.distance_to(hit_pos)
 			remaining_dist = max(0.0, remaining_dist - traveled)
-			
+
 			# can be walked on
 			if hit_normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
 				if hit_platform != null:
@@ -271,7 +272,7 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 				character.velocity.y = minf(character.velocity.y, 40.0 * snap_direction)
 				touch_notify(hit, hit_normal, hit_pos)
 				return Vector2(character.velocity.x, 0)
-		
+
 		var snap_ray: Dictionary = _find_adjacent_ground(next_pos)
 		if not snap_ray.is_empty():
 			# found the next polyline, we oughta follow it
@@ -297,7 +298,7 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 ## Anti-snagging
 func _try_grace_nudge(from_pos: Vector2, motion: Vector2) -> GraceInfo:
 	if not do_grace: return null
-	
+
 	## Ledge grace
 	if absf(motion.x) > absf(motion.y):
 		var probe_length: Vector2 = Vector2(signf(motion.x) * collision_radius.x, 0)
@@ -321,7 +322,7 @@ func _try_grace_nudge(from_pos: Vector2, motion: Vector2) -> GraceInfo:
 							grace_info.normal = floor_check.normal
 							grace_info.kind = GraceKind.Floor
 							return grace_info
-	
+
 	## Ceiling grace
 	if absf(motion.x) > absf(motion.y) and character.velocity.y > -0.5:
 		var probe_length: Vector2 = Vector2(signf(motion.x) * collision_radius.x, 0)
@@ -345,7 +346,7 @@ func _try_grace_nudge(from_pos: Vector2, motion: Vector2) -> GraceInfo:
 							grace_info.normal = ceiling_check.normal
 							grace_info.kind = GraceKind.Ceiling
 							return grace_info
-	
+
 	## Ceiling corners grace
 	for corner_index: int in range(2):
 		var direction_sign: float = -1 if corner_index == 0 else 1
@@ -367,7 +368,7 @@ func _try_grace_nudge(from_pos: Vector2, motion: Vector2) -> GraceInfo:
 							grace_info.pos = clear_pos
 							grace_info.kind = GraceKind.CeilingCorner
 							return grace_info
-	
+
 	return null
 
 ## Set/reset collision flags
