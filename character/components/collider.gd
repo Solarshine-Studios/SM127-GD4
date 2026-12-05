@@ -51,8 +51,11 @@ var _notified_platforms: Array[MovingCollider] = []
 @export var grace_nudge: float = 8.0
 @export var corner_grace_nudge: float = 5.0
 
+var prev_diff: float
+
 ## TODO:
 ## - fix the thing where mario doesn't stop cleanly on walls and instead nudges into them
+## - figure out how to consistently detect segments of fast moving platforms without clipping...
 
 ## Initialize
 func _ready() -> void:
@@ -211,7 +214,6 @@ func _find_adjacent_ground(from_pos: Vector2) -> Dictionary:
 	return ray_check(from_pos, to_pos, FACING_DOT_TOLERANCE)
 
 func _follow_ground(delta: float, motion: Vector2) -> Vector2:
-	# don't want to lose speed on slope movement
 	var follow_velocity: float = motion.dot(ground_tangent)
 	if is_zero_approx(follow_velocity):
 		return Vector2.ZERO
@@ -279,7 +281,7 @@ func _follow_ground(delta: float, motion: Vector2) -> Vector2:
 			var snap_normal: Vector2 = (snap_ray.normal as Vector2).normalized()
 			if snap_normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
 				var snap_platform: MovingCollider = snap_ray.moving_platform
-				if snap_platform != null:
+				if is_instance_valid(snap_platform):
 					ground_platform = snap_platform
 					last_platform = snap_platform
 				var snap_pos: Vector2 = (snap_ray.position as Vector2) + (snap_normal * SKIN_OFFSET)

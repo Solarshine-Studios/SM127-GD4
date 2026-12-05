@@ -43,4 +43,3 @@ func predict_point(point: Vector2, lookahead: float = 1.0) -> Vector2:
 
 func touched(collider: CharacterCollider, normal: Vector2, hit_pos: Vector2) -> void:
 	on_touch.emit(collider, normal, hit_pos)
-	print("mario cancelled")
