@@ -32,6 +32,9 @@ func get_delta_transform() -> Transform2D:
 func apply_delta_to_point(point: Vector2) -> Vector2:
 	return _last_delta_transform * point
 
+func apply_reverse_delta_to_point(point: Vector2) -> Vector2:
+	return _last_delta_transform.affine_inverse() * point
+
 func apply_linear_delta_to_vector(vec: Vector2) -> Vector2:
 	return _last_delta_transform.basis_xform(vec)
 

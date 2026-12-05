@@ -94,8 +94,7 @@ func _update(delta: float) -> void:
 	else:
 		if is_grounded:
 			motion = _follow_ground(delta, motion)
-		if not motion.is_zero_approx():
-			step_recursive(motion, 0)
+		step_recursive(motion, 0)
 
 	character.global_position = working_position - offset
 	global_position = character.global_position + offset
@@ -170,8 +169,8 @@ func ray_check(
 		var hit: Dictionary = terrain_extruder.intersect_ray(
 			current_from,
 			to_pos,
-			ray_dir,
-			max_dot
+			max_dot,
+			ground_platform
 		)
 		if hit.is_empty():
 			return {}

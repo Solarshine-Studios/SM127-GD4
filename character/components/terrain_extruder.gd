@@ -60,8 +60,8 @@ func rebuild_for_point(world_pos: Vector2, actor_radius: Vector2, collision_mask
 func intersect_ray(
 	from_pos: Vector2,
 	to_pos: Vector2,
-	ray_dir: Vector2,
-	max_dot: float
+	max_dot: float,
+	ground_platform: MovingCollider
 ) -> Dictionary:
 	if extruded_segments.is_empty():
 		return {}
@@ -70,6 +70,24 @@ func intersect_ray(
 	var best_distance_squared: float = INF
 
 	for segment in extruded_segments:
+		var working_from: Vector2 = from_pos
+		var working_to: Vector2 = to_pos
+		
+		var working_a: Vector2 = segment.a
+		var working_b: Vector2 = segment.b
+		
+		if is_instance_valid(segment.moving_platform) and ground_platform != segment.moving_platform:
+			var moving_collider: MovingCollider = segment.moving_platform
+			# okay so obviously we want to move this segment to its last position when checking
+			working_a = moving_collider.apply_reverse_delta_to_point(working_a)
+			working_b = moving_collider.apply_reverse_delta_to_point(working_b)
+			# and then logically we'd make end of the raycast also go back by that same amount
+			working_to = moving_collider.apply_reverse_delta_to_point(working_to)
+		
+		var move_vector: Vector2 = working_to - working_from
+		var total_length: float = move_vector.length()
+		var ray_dir: Vector2 = move_vector / total_length
+		
 		var dot_val: float = ray_dir.dot(segment.normal)
 		if segment.one_way:
 			if dot_val >= -0.0001:
@@ -78,10 +96,16 @@ func intersect_ray(
 			var allowed_dot: float = minf(1.0, max_dot + 0.25) if segment.is_corner else max_dot
 			if dot_val > allowed_dot:
 				continue
-
-		var hit: Variant = Geometry2D.segment_intersects_segment(from_pos, to_pos, segment.a, segment.b)
+		
+		var hit: Variant = Geometry2D.segment_intersects_segment(working_from, working_to, working_a, working_b)
 		if hit is Vector2:
 			var world_point: Vector2 = hit
+			if is_instance_valid(segment.moving_platform) and ground_platform != segment.moving_platform:
+				# and then we want to undo that position moving
+				# and put the character at the actual end point
+				var moving_collider: MovingCollider = segment.moving_platform
+				world_point = moving_collider.apply_delta_to_point(world_point)
+			
 			var distance_squared: float = from_pos.distance_squared_to(world_point)
 			if distance_squared < best_distance_squared:
 				best_distance_squared = distance_squared
