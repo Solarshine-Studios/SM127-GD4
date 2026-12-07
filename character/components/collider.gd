@@ -175,6 +175,7 @@ func ray_check(
 		if hit.is_empty():
 			return {}
 
+		ray_dir = hit.ray_dir
 		var hit_normal: Vector2 = (hit.normal as Vector2).normalized()
 		if ray_dir.dot(hit_normal) <= max_dot:
 			return hit

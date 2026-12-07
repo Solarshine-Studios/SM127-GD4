@@ -118,6 +118,7 @@ func intersect_ray(
 					"moving_platform": segment.moving_platform,
 					"predicted": false,
 					"sweep_time": 1.0,
+					"ray_dir": ray_dir
 				}
 
 	return best_hit
