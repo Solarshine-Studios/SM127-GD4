@@ -12,6 +12,7 @@
 [ext_resource type="SpriteFrames" uid="uid://82vkq7amauho" path="res://character/assets/mario/frames.tres" id="10"]
 [ext_resource type="Script" uid="uid://bo3eqre5ptfhi" path="res://character/components/animator.gd" id="11"]
 [ext_resource type="Theme" uid="uid://ckact2emln8px" path="res://menu/themes/default/default.tres" id="11_8brn5"]
+[ext_resource type="Script" uid="uid://chpvgy22fa8pq" path="res://character/states/physics/wall_slide.gd" id="11_b4qc5"]
 
 [node name="Character" type="CharacterBody2D" unique_id=1097269363]
 z_index = 128
@@ -22,7 +23,8 @@ base_size = Vector2(12, 27)
 unique_name_in_owner = true
 position = Vector2(0, -24)
 sprite_frames = ExtResource("10")
-animation = &"walk"
+animation = &"idle"
+frame_progress = 0.89016306
 script = ExtResource("11")
 
 [node name="Components" type="Node2D" parent="." unique_id=1163864308]
@@ -31,13 +33,11 @@ script = ExtResource("11")
 unique_name_in_owner = true
 position = Vector2(0, -13)
 script = ExtResource("3")
-draw_debug = true
 collision_radius = Vector2(6, 13)
 
 [node name="TerrainExtruder" type="Node2D" parent="Components/Collider" unique_id=1607609496]
 unique_name_in_owner = true
 script = ExtResource("5_8brn5")
-draw_debug = true
 
 [node name="PhysicsStates" type="Node" parent="." unique_id=612454018]
 unique_name_in_owner = true
@@ -87,7 +87,8 @@ triple_jump_threshold = 80.0
 triple_jump_action = NodePath("../TripleJumpAction")
 air_physics = NodePath("../../Air")
 max_jumps = 3
-animation = "jump_right"
+animation = "jump"
+anim_is_directional = true
 disable_snap = true
 
 [node name="TripleJumpAction" type="Node" parent="PhysicsStates/Ground" unique_id=1223926221 node_paths=PackedStringArray("somersault_physics")]
@@ -97,6 +98,25 @@ jump_height = 4.0
 somersault_physics = NodePath("../../Somersault")
 animation = "triple_jump"
 disable_snap = true
+
+[node name="WallSlide" type="Node" parent="PhysicsStates" unique_id=1358854497]
+script = ExtResource("11_b4qc5")
+air_name = "Air"
+air_anim = "fall"
+wall_anim = "wall_slide"
+stick_intensity = 200.0
+max_fall_speed = 320.0
+ground_name = "Ground"
+overshoot_speed = 0.25
+accel_time = 0.55
+accel_curve = 1.1
+friction_time = 1.565
+friction_curve = 0.6
+set_facing = false
+priority = 1
+gravity_factor = 0.35
+animation = "wall_slide"
+metadata/_custom_type_script = "uid://chpvgy22fa8pq"
 
 [node name="Debug" type="VBoxContainer" parent="." unique_id=45701321]
 anchors_preset = 8
@@ -133,8 +153,9 @@ object_to_watch = NodePath("../..")
 property_to_watch = "action"
 
 [node name="Label4" type="Label" parent="Debug" unique_id=1302595456 node_paths=PackedStringArray("object_to_watch")]
+visible = false
 layout_mode = 2
 horizontal_alignment = 1
 script = ExtResource("7")
-object_to_watch = NodePath("../../PhysicsStates/Ground")
-property_to_watch = "is_skidding"
+object_to_watch = NodePath("../../Components/Collider")
+property_to_watch = "is_grounded"

@@ -56,7 +56,9 @@ func _on_enter() -> void:
 		jump_sequence = 0
 		reset_timer = 0
 
-func _on_exit() -> void: pass
+func _on_exit() -> void:
+	## acts as if you released jump if the state is halted early
+	_update(0)
 
 func _update(_delta: float) -> void:
 	## jump height variation

@@ -6,6 +6,7 @@ const SNAP_LENGTH: float = 6.0
 const MAX_SLIDE_COUNT: int = 3
 const SKIN_OFFSET: float = 0.05
 const AXIS_THRESHOLD: float = cos(deg_to_rad(45.0))
+const PROBE_DISTANCE: float = SKIN_OFFSET + 0.05
 
 ## constant values for backface exclusion and one way handling
 const FACING_DOT_TOLERANCE: float = 0.1
@@ -95,6 +96,8 @@ func _update(delta: float) -> void:
 		if is_grounded:
 			motion = _follow_ground(delta, motion)
 		step_recursive(motion, 0)
+	
+	probe_misc_contacts()
 
 	character.global_position = working_position - offset
 	global_position = character.global_position + offset
@@ -373,6 +376,33 @@ func _try_grace_nudge(from_pos: Vector2, motion: Vector2) -> GraceInfo:
 
 	return null
 
+## Detect surfaces besides ground
+func probe_misc_contacts() -> void:
+	_probe_single_dir(Vector2.UP, ceiling_info)
+	_probe_single_dir(Vector2.LEFT, left_info)
+	_probe_single_dir(Vector2.RIGHT, right_info)
+
+func _probe_single_dir(dir: Vector2, info: CollisionInfo) -> void:
+	if info.is_colliding:
+		return
+
+	var hit: Dictionary = ray_check(
+		working_position - (dir * SKIN_OFFSET),
+		working_position + (dir * PROBE_DISTANCE),
+		FACING_DOT_TOLERANCE
+	)
+	if hit.is_empty():
+		return
+
+	var normalized: Vector2 = (hit.normal as Vector2).normalized()
+	if normalized.dot(-dir) >= AXIS_THRESHOLD:
+		info.is_colliding = true
+		info.normal = hit.normal
+		info.hit_pos = hit.position
+		var hit_platform: MovingCollider = hit.moving_platform
+		if is_instance_valid(hit_platform):
+			last_platform = hit_platform
+
 ## Set/reset collision flags
 func set_floor_contact(normal: Vector2, hit_pos: Vector2) -> void:
 	is_grounded = true
@@ -386,6 +416,18 @@ func clear_floor_info() -> void:
 	floor_info.is_colliding = false
 	floor_info.normal = Vector2.ZERO
 	floor_info.hit_pos = Vector2.ZERO
+
+func clear_misc_contact_info() -> void:
+	var to_clear: Array[CollisionInfo] = [ceiling_info, left_info, right_info]
+	for contact_info: CollisionInfo in to_clear:
+		contact_info.is_colliding = false
+		contact_info.normal = Vector2.ZERO
+		contact_info.hit_pos = Vector2.ZERO
+
+func clear_left_info() -> void:
+	left_info.is_colliding = false
+	left_info.normal = Vector2.ZERO
+	left_info.hit_pos = Vector2.ZERO
 
 func record_ray_contact(normal: Vector2, hit_pos: Vector2) -> void:
 	if normal.is_zero_approx():
@@ -410,13 +452,6 @@ func record_ray_contact(normal: Vector2, hit_pos: Vector2) -> void:
 		right_info.is_colliding = true
 		right_info.normal = normalized
 		right_info.hit_pos = hit_pos
-
-func clear_misc_contact_info() -> void:
-	var to_clear: Array[CollisionInfo] = [ceiling_info, left_info, right_info]
-	for contact_info: CollisionInfo in to_clear:
-		contact_info.is_colliding = false
-		contact_info.normal = Vector2.ZERO
-		contact_info.hit_pos = Vector2.ZERO
 
 func is_misc_colliding() -> bool:
 	return ceiling_info.is_colliding or left_info.is_colliding or right_info.is_colliding

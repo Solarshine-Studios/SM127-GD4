@@ -9,6 +9,7 @@
 [ext_resource type="Texture2D" uid="uid://0i7a3fuqcpmt" path="res://character/assets/mario/triple_jump.png" id="7"]
 [ext_resource type="Texture2D" uid="uid://fa88u5of1yyj" path="res://character/assets/mario/double_jump_fall.png" id="8"]
 [ext_resource type="Texture2D" uid="uid://bby1nf5xpvrs" path="res://character/assets/mario/double_jump.png" id="9"]
+[ext_resource type="Texture2D" uid="uid://dh0p4qc6jh6dh" path="res://character/assets/mario/wall_slide.png" id="10_3t6la"]
 
 [sub_resource type="AtlasTexture" id="55"]
 atlas = ExtResource("9")
@@ -149,6 +150,14 @@ region = Rect2(288, 0, 48, 48)
 [sub_resource type="AtlasTexture" id="AtlasTexture_vdwes"]
 atlas = ExtResource("1")
 region = Rect2(336, 0, 48, 48)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_r2pyo"]
+atlas = ExtResource("10_3t6la")
+region = Rect2(0, 0, 48, 48)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_w6hpo"]
+atlas = ExtResource("10_3t6la")
+region = Rect2(48, 0, 48, 48)
 
 [resource]
 animations = [{
@@ -304,4 +313,15 @@ animations = [{
 "loop": 1,
 "name": &"walk",
 "speed": 20.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_r2pyo")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_w6hpo")
+}],
+"loop": 1,
+"name": &"wall_slide",
+"speed": 12.0
 }]

@@ -25,7 +25,7 @@ func _on_exit() -> void:
 func _update(delta: float) -> void:
 	## Gravity
 	var total_gravity: float = character.get_gravity_sum()
-	character.velocity.y += total_gravity
+	character.velocity.y += total_gravity / (1.0/60.0) * delta
 	character.velocity.y = minf(character.velocity.y, max_fall_speed)
 	
 	## Movement
