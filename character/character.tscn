@@ -13,6 +13,7 @@
 [ext_resource type="Script" uid="uid://bo3eqre5ptfhi" path="res://character/components/animator.gd" id="11"]
 [ext_resource type="Theme" uid="uid://ckact2emln8px" path="res://menu/themes/default/default.tres" id="11_8brn5"]
 [ext_resource type="Script" uid="uid://chpvgy22fa8pq" path="res://character/states/physics/wall_slide.gd" id="11_b4qc5"]
+[ext_resource type="Script" uid="uid://bwt8m7geyxitg" path="res://character/states/action/wall_jump.gd" id="12_hd715"]
 
 [node name="Character" type="CharacterBody2D" unique_id=1097269363]
 z_index = 128
@@ -24,7 +25,6 @@ unique_name_in_owner = true
 position = Vector2(0, -24)
 sprite_frames = ExtResource("10")
 animation = &"idle"
-frame_progress = 0.89016306
 script = ExtResource("11")
 
 [node name="Components" type="Node2D" parent="." unique_id=1163864308]
@@ -117,6 +117,15 @@ priority = 1
 gravity_factor = 0.35
 animation = "wall_slide"
 metadata/_custom_type_script = "uid://chpvgy22fa8pq"
+
+[node name="WallJumpAction" type="Node" parent="PhysicsStates/WallSlide" unique_id=1655868215 node_paths=PackedStringArray("air_physics")]
+script = ExtResource("12_hd715")
+jump_height = 2.0
+air_physics = NodePath("../../Air")
+animation = "jump"
+anim_is_directional = true
+disable_snap = true
+metadata/_custom_type_script = "uid://bwt8m7geyxitg"
 
 [node name="Debug" type="VBoxContainer" parent="." unique_id=45701321]
 anchors_preset = 8

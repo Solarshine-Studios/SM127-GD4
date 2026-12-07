@@ -45,7 +45,9 @@ func _update(delta: float) -> void:
 	## regular air movement and gravity stuff
 	super(delta)
 
-func _general_update(_delta: float) -> void: pass
+func _general_update(_delta: float) -> void:
+	if character.is_grounded():
+		is_wj_chained = false
 
 ### Transitions
 func _startup_check() -> bool:
