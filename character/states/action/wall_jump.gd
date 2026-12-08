@@ -5,11 +5,13 @@ const TILE_SIZE: int = 32
 
 @export var jump_height: float
 @export var kick_power: float = 350
+@export var force_move_time: float
 
 @onready var slide_physics: WallSlidePhysics = get_parent()
-@export var air_physics: PhysicsState
+@export var air_physics: AirPhysics
 
 var pressed_buffer: float
+var force_move_buffer: float
 var jump_dir: int
 
 var jump_released: bool = false
@@ -32,13 +34,20 @@ func _on_enter() -> void:
 	character.velocity.y = min(-get_jump_power(), character.velocity.y)
 	
 	slide_physics.is_wj_chained = true
+	air_physics.force_move_dir = jump_dir
+	force_move_buffer = force_move_time
 
 func _on_exit() -> void:
+	air_physics.force_move_dir = 0
 	## acts as if you released jump if the state is halted early
 	_update(0)
 
-func _update(_delta: float) -> void:
+func _update(delta: float) -> void:
 	character.facing_direction = jump_dir
+	
+	force_move_buffer -= delta
+	if force_move_buffer <= 0:
+		air_physics.force_move_dir = 0
 	
 	## jump height variation
 	if not jump_released and not character.input["jump"][0]:

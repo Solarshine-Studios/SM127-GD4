@@ -123,6 +123,8 @@ metadata/_custom_type_script = "uid://chpvgy22fa8pq"
 [node name="WallJumpAction" type="Node" parent="PhysicsStates/WallSlide" unique_id=1655868215 node_paths=PackedStringArray("air_physics")]
 script = ExtResource("12_hd715")
 jump_height = 2.0
+kick_power = 335.0
+force_move_time = 0.075
 air_physics = NodePath("../../Air")
 animation = "jump"
 anim_is_directional = true

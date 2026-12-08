@@ -8,6 +8,9 @@ extends MovementPhysics
 @export var max_fall_speed: float = 640.0
 @export var ground_name: String
 
+## 0 means not forced
+var force_move_dir: int = 0
+
 ## Overrides the base class 
 func _get_friction_time(current_speed: float) -> float:
 	if current_speed > top_speed:
@@ -30,10 +33,13 @@ func _update(delta: float) -> void:
 	
 	## Movement
 	var move_dir: int = 0
-	if character.input["left"][0]: 
-		move_dir -= 1
-	if character.input["right"][0]: 
-		move_dir += 1
+	if force_move_dir != 0:
+		move_dir = force_move_dir
+	else:
+		if character.input["left"][0]: 
+			move_dir -= 1
+		if character.input["right"][0]: 
+			move_dir += 1
 	
 	if move_dir != 0:
 		do_movement(delta, move_dir)

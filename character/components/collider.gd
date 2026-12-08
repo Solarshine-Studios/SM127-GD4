@@ -105,11 +105,8 @@ func _update(delta: float) -> void:
 	probe_misc_contacts()
 	
 	if not ground_carried and is_instance_valid(last_platform) and is_misc_colliding():
-		print(Engine.get_physics_frames(), " last platform carrying")
 		_carry_movement(last_platform, false)
-	else:
-		print("a: ", ground_carried, ", b: ", is_instance_valid(last_platform), ", c: ", is_misc_colliding())
-	
+
 	if not had_ground_platform and is_instance_valid(cached_last_platform) and not is_instance_valid(last_platform):
 		apply_exit_velocity(cached_last_platform, delta)
 	
@@ -145,8 +142,7 @@ func step_recursive(motion: Vector2, depth: int) -> void:
 	if normal.dot(Vector2.UP) >= AXIS_THRESHOLD and is_instance_valid(hit_platform):
 		ground_platform = hit_platform
 
-	var contact_skin: float = maxf(SKIN_OFFSET, 0.25) if (normal.dot(Vector2.UP) >= AXIS_THRESHOLD and character.velocity.y > 0.0) else SKIN_OFFSET
-	var surface_pos: Vector2 = hit_pos + (normal * contact_skin)
+	var surface_pos: Vector2 = hit_pos + (normal * SKIN_OFFSET)
 	working_position = surface_pos
 
 	if normal.dot(Vector2.UP) >= AXIS_THRESHOLD:
