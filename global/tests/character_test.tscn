@@ -15,7 +15,7 @@ step = 0.1
 tracks/0/type = "value"
 tracks/0/imported = false
 tracks/0/enabled = true
-tracks/0/path = NodePath("MovingPlatform:position")
+tracks/0/path = NodePath("MovingPlatform2:position")
 tracks/0/interp = 1
 tracks/0/loop_wrap = true
 tracks/0/keys = {
@@ -27,19 +27,20 @@ tracks/0/keys = {
 
 [sub_resource type="Animation" id="Animation_ebm6l"]
 resource_name = "move"
+length = 2.0
 loop_mode = 1
 step = 0.1
 tracks/0/type = "value"
 tracks/0/imported = false
 tracks/0/enabled = true
-tracks/0/path = NodePath("MovingPlatform:position")
+tracks/0/path = NodePath("MovingPlatform2:position")
 tracks/0/interp = 1
 tracks/0/loop_wrap = true
 tracks/0/keys = {
-"times": PackedFloat32Array(0, 0.5),
+"times": PackedFloat32Array(0, 1),
 "transitions": PackedFloat32Array(-2, -2),
 "update": 0,
-"values": [Vector2(0, 0), Vector2(32, -128)]
+"values": [Vector2(0, 0), Vector2(168, 0)]
 }
 
 [sub_resource type="AnimationLibrary" id="AnimationLibrary_fhkuq"]
@@ -58,12 +59,23 @@ b = Vector2(1, -50)
 b = Vector2(48, 0)
 
 [sub_resource type="SegmentShape2D" id="SegmentShape2D_64wmp"]
-b = Vector2(0, 68)
+a = Vector2(0, 68)
+b = Vector2(0, 0)
+
+[sub_resource type="SegmentShape2D" id="SegmentShape2D_nq8rp"]
+b = Vector2(0, 64)
 
 [node name="Test" type="Node2D" unique_id=204644469]
 script = ExtResource("1_8uh7m")
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=1492771192]
+process_physics_priority = -20
+callback_mode_process = 0
+libraries/ = SubResource("AnimationLibrary_fhkuq")
+speed_scale = 0.5
+script = ExtResource("5_ebm6l")
+
+[node name="AnimationPlayer2" type="AnimationPlayer" parent="." unique_id=1813329333]
 process_physics_priority = -20
 callback_mode_process = 0
 libraries/ = SubResource("AnimationLibrary_fhkuq")
@@ -133,4 +145,29 @@ one_way_collision = true
 one_way_collision_direction = Vector2(1, 0)
 script = ExtResource("6_c2i82")
 
+[node name="MovingPlatform2" type="StaticBody2D" parent="." unique_id=857725667]
+script = ExtResource("7_64wmp")
+
+[node name="CollisionShape2D2" type="CollisionShape2D" parent="MovingPlatform2" unique_id=1241000509]
+position = Vector2(1920, 64)
+shape = SubResource("SegmentShape2D_64wmp")
+one_way_collision = true
+one_way_collision_direction = Vector2(-1, 0)
+script = ExtResource("6_c2i82")
+
+[node name="CollisionShape2D3" type="CollisionShape2D" parent="MovingPlatform2" unique_id=929408332]
+position = Vector2(1752, 0)
+shape = SubResource("SegmentShape2D_64wmp")
+one_way_collision = true
+one_way_collision_direction = Vector2(-1, 0)
+script = ExtResource("6_c2i82")
+
+[node name="CollisionShape2D4" type="CollisionShape2D" parent="MovingPlatform2" unique_id=121433444]
+position = Vector2(2088, -128)
+shape = SubResource("SegmentShape2D_nq8rp")
+one_way_collision = true
+one_way_collision_direction = Vector2(1, 0)
+script = ExtResource("6_c2i82")
+
 [connection signal="on_touch" from="MovingPlatform" to="AnimationPlayer" method="touched"]
+[connection signal="on_touch" from="MovingPlatform2" to="AnimationPlayer2" method="touched"]
