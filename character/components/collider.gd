@@ -68,18 +68,23 @@ func _ready() -> void:
 func _update(delta: float) -> void:
 	if delta <= 0.0:
 		return
-
+	
+	var had_ground_platform: bool
+	var cached_last_platform: MovingCollider = last_platform
+	if is_instance_valid(ground_platform):
+		had_ground_platform = true
+	
 	_notified_platforms.clear()
 	clear_misc_contact_info()
 	if not is_grounded:
 		clear_floor_info()
 
 	working_position = last_position
-
+	
+	var ground_carried: bool
 	if is_instance_valid(ground_platform) and is_grounded:
+		ground_carried = true
 		_carry_movement(ground_platform, true)
-	elif is_instance_valid(last_platform) and is_misc_colliding():
-		_carry_movement(last_platform, false)
 
 	terrain_extruder.rebuild_for_point(working_position, collision_radius, character.collision_mask)
 
@@ -98,7 +103,16 @@ func _update(delta: float) -> void:
 		step_recursive(motion, 0)
 	
 	probe_misc_contacts()
-
+	
+	if not ground_carried and is_instance_valid(last_platform) and is_misc_colliding():
+		print(Engine.get_physics_frames(), " last platform carrying")
+		_carry_movement(last_platform, false)
+	else:
+		print("a: ", ground_carried, ", b: ", is_instance_valid(last_platform), ", c: ", is_misc_colliding())
+	
+	if not had_ground_platform and is_instance_valid(cached_last_platform) and not is_instance_valid(last_platform):
+		apply_exit_velocity(cached_last_platform, delta)
+	
 	character.global_position = working_position - offset
 	global_position = character.global_position + offset
 	last_position = global_position
@@ -125,6 +139,7 @@ func step_recursive(motion: Vector2, depth: int) -> void:
 	var hit_platform: MovingCollider = hit_result.moving_platform
 	if is_instance_valid(hit_platform):
 		last_platform = hit_platform
+		touch_notify(hit_result, normal, hit_pos)
 
 	record_ray_contact(normal, hit_pos)
 	if normal.dot(Vector2.UP) >= AXIS_THRESHOLD and is_instance_valid(hit_platform):
@@ -191,15 +206,18 @@ func ray_check(
 	return {}
 
 ## Transition to airborne mode
+func apply_exit_velocity(platform: MovingCollider, delta: float) -> void:
+	# is it realistic? not entirely. does it feel better? YEA, A LOT. 
+	var exit_vel: Vector2 = get_exit_velocity(platform.get_delta_transform(), working_position, delta)
+	if absf(character.velocity.x) <= absf(character.velocity.x + exit_vel.x):
+		character.velocity.x += exit_vel.x
+	character.velocity.y += min(exit_vel.y, 0.0)
+
 func detach_from_ground(delta: float) -> void:
 	is_grounded = false
 	if is_instance_valid(ground_platform):
-		var exit_vel: Vector2 = get_exit_velocity(ground_platform.get_delta_transform(), working_position, delta)
+		apply_exit_velocity(ground_platform, delta)
 		ground_platform = null
-		# is it realistic? not entirely. does it feel better? YEA, A LOT. 
-		if absf(character.velocity.x) <= absf(character.velocity.x + exit_vel.x):
-			character.velocity.x += exit_vel.x
-		character.velocity.y += min(exit_vel.y, 0.0)
 	floor_info.is_colliding = false
 	floor_info.normal = Vector2.ZERO
 	floor_info.hit_pos = Vector2.ZERO
@@ -423,11 +441,7 @@ func clear_misc_contact_info() -> void:
 		contact_info.is_colliding = false
 		contact_info.normal = Vector2.ZERO
 		contact_info.hit_pos = Vector2.ZERO
-
-func clear_left_info() -> void:
-	left_info.is_colliding = false
-	left_info.normal = Vector2.ZERO
-	left_info.hit_pos = Vector2.ZERO
+	last_platform = null
 
 func record_ray_contact(normal: Vector2, hit_pos: Vector2) -> void:
 	if normal.is_zero_approx():
